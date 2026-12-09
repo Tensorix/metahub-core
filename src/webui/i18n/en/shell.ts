@@ -1,6 +1,27 @@
 import { plural, type Msg } from "./util.ts";
 
 export const shell = {
+  "复制详情": "Copy details",
+  "同步状态": "Sync status",
+  "状态暂不可用": "Status unavailable",
+  "正在读取状态…": "Checking status\u2026",
+  "同步暂不可用": "Sync temporarily unavailable",
+  "部分连接不可用": "Some connections unavailable",
+  "等待同步": "Waiting to sync",
+  "可继续使用本地内容": "Local content remains available",
+  "正在重试…": "Retrying\u2026",
+  "重试同步": "Retry sync",
+  "同步暂未完成": "Sync has not completed",
+  "当前版本已确认": "Current version confirmed",
+  "等待确认": "Awaiting confirmation",
+  "上次同步成功": "Last successful sync",
+  "尚未完成首次同步": "First sync not completed",
+  "技术详情": "Connection details",
+  "请在数据与备份中检查此连接的配置与授权。": "Check this connection\u2019s settings and authorization in Data & Backup.",
+  "尚未设置同步": "Sync is not configured",
+  "管理同步连接": "Manage sync connections",
+  "重试未完成，请稍后再试": "Retry did not complete. Try again later.",
+
   复制链接: "Copy link",
   复制内链: "Copy internal link",
   "通过设备分享…": "Share via device…",

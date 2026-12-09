@@ -886,7 +886,7 @@ function App() {
         )}
 
         {(view.kind !== "settings" || resolvePage(view.sec) !== "backup") && <UpgradeWarning />}
-        {offline && (
+        {offline && !window.metahubDesktop && (
           <div class="offline-bar">
             {replicaActive()
               ? t("⚡ 离线 — 本地副本模式:可正常查看和编辑全部内容,恢复连接后自动同步")

@@ -23,9 +23,11 @@ import { startServer } from "../../../src/core/sync/server.ts";
 import { serveWebui, warmWebui } from "../../../src/webui/server/assets.ts";
 import { webuiRoutes, webuiOnStart } from "../../../src/webui/server/routes.ts";
 
-import { refreshDesktopCompatibility, upgradeBuckets } from "../../../src/core/sync/recovery-local.ts";
+import { inspectConnectedWorkspaceAccess, refreshDesktopCompatibility, upgradeBuckets } from "../../../src/core/sync/recovery-local.ts";
 
 const recoveryRoutes: Route[] = [
+  { method: "POST", path: "/api/local-recovery/check", summary: "Explicitly refresh workspace compatibility", response: z.any(),
+    handler: async (req, { db }) => Response.json({ workspaceAccess: await inspectConnectedWorkspaceAccess(db, new URL(req.url).searchParams.get("url") ?? undefined) }) },
   { method: "GET", path: "/api/local-recovery/upgrade", summary: "Available workspace upgrades", response: z.array(z.string()),
     handler: (_, { db }) => Response.json(upgradeBuckets(db)) },
   { method: "GET", path: "/api/local-recovery/compatibility", summary: "Workspace compatibility and recovery targets",

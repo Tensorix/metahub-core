@@ -13,6 +13,7 @@
 //   - hidden while offline (.offline-bar already speaks).
 // Window (SSE) clients and the desktop shell never sync this way → always hidden.
 
+import { DesktopSyncIndicator } from "./desktop-sync-status.tsx";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "./icons.tsx";
 import { t } from "./i18n/t.ts";
@@ -102,7 +103,7 @@ export function useSyncPhase(): SyncPhaseState {
   return { phase: "hidden", label: "", title: "" };
 }
 
-export function SyncIndicator({
+function BrowserSyncIndicator({
   variant,
   onOpen,
 }: {
@@ -131,4 +132,8 @@ export function SyncIndicator({
       <span class="sync-ind-label">{label}</span>
     </button>
   );
+}
+
+export function SyncIndicator(props: { variant: "footer" | "head" | "topbar"; onOpen: () => void }) {
+  return window.metahubDesktop ? <DesktopSyncIndicator variant={props.variant} /> : <BrowserSyncIndicator {...props} />;
 }

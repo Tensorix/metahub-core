@@ -143,7 +143,7 @@ export function UpgradePrompt({ children }: { children: ComponentChildren }) {
     </select>}
     <button class="btn btn-primary" disabled={busy} onClick={() => void upgrade()}>{rebuilding ? t("立即更新") : t("立即升级")}</button>
   </>;
-  const connectionError = error || access.find(state => state.kind === "error")?.reason;
+  const connectionError = error || (!desktop ? access.find(state => state.kind === "error")?.reason : undefined);
   const initializing = automaticBusy || access.some(state => state.kind === "initializing");
   const progress = !updateRequired && !urls.length && (initializing || connectionError) && <section class="set-callout" role="status">
     <span>{connectionError || t("正在连接工作区并校验本地数据…")}</span>

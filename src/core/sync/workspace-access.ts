@@ -10,6 +10,8 @@ export interface WorkspaceAccess {
   url: string;
   kind: WorkspaceAccessKind;
   reason?: string;
+  checkedAt?: number;
+  errorKind?: "network" | "auth" | "version" | "other";
   dataVersion?: number;
 }
 const prefix = "sync_workspace_access:";
@@ -22,6 +24,7 @@ export function workspaceAccess(db: DbDriver): WorkspaceAccess[] {
 }
 export function workspaceAccessError(db: DbDriver, url: string, error: unknown) {
   return setWorkspaceAccess(db, { url, kind: errorCode(error) === "client_update_required" ? "client-update" : "error",
+    checkedAt: Date.now(), errorKind: errorCode(error) === "auth" ? "auth" : errorCode(error) === "client_update_required" ? "version" : errorCode(error) === "network" || ["ConnectionRefused", "FailedToOpenSocket", "ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND"].includes((error as { code?: string })?.code ?? "") ? "network" : "other",
     dataVersion: knownDataVersion(db)?.dataVersion, reason: error instanceof Error ? error.message : String(error) });
 }
 function hasRows(db: DbDriver, table: string) {

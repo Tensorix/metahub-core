@@ -3330,3 +3330,14 @@
 .cal-detail[open]{display:flex;flex-direction:column;gap:8px}
 .cal-detail::backdrop{background:rgb(0 0 0 / .32)}
 .tl-rowlabel{border:0;border-bottom:1px solid var(--line);font:inherit;color:inherit;text-align:left}
+
+/* Desktop sync stays outside the document flow. */
+.desktop-sync-attention { color:var(--warning); }
+.desktop-sync-panel { width:min(340px,calc(100vw - 32px)); padding:16px; max-height:70vh; overflow:auto; font-size:var(--fs-sm); color:var(--fg); }
+.desktop-sync-panel > p { color:var(--fg-soft); margin:6px 0 16px; }
+.desktop-sync-row { padding:12px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.desktop-sync-row-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.desktop-sync-row-head strong { min-width:0; }
+.desktop-sync-row small { color:var(--fg-soft); }
+.desktop-sync-row details { margin-top:8px; }
+.desktop-sync-row summary { cursor:pointer; }

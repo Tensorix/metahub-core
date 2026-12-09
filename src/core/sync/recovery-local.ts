@@ -90,9 +90,9 @@ export function upgradeBuckets(db: DbDriver): string[] {
     (p.kind === "s3" && p.config && needsBucketUpgrade(db, p.url)))).map(p => p.url);
 }
 
-export async function inspectConnectedWorkspaceAccess(db: DbDriver) {
+export async function inspectConnectedWorkspaceAccess(db: DbDriver, url?: string) {
   const { inspectWorkspaceAccess, connectedWorkspaceTarget } = await import("./workspace-recovery.ts");
-  for (const peer of listPeers(db).filter(p => p.enabled && (p.kind === "http" || p.kind === "s3" && p.config)))
+  for (const peer of listPeers(db).filter(p => (!url || p.url === url) && p.enabled && (p.kind === "http" || p.kind === "s3" && p.config)))
     {
       const target = connectedWorkspaceTarget(db, peer.url);
       const signal = AbortSignal.timeout(8000);

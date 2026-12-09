@@ -103,7 +103,7 @@ test("an obsolete compatible replica asks to update the local replica", async ()
   expect(host.querySelector("dialog")?.textContent).not.toContain("立即升级");
 });
 
-test("an unknown remote state shows retry feedback without an upgrade dialog", async () => {
+test("desktop connection errors do not occupy the document banner", async () => {
   window.metahubDesktop = { platform: "darwin", versions: { electron: "", chrome: "", node: "" },
     rebuildReplica: async () => { throw new Error("unexpected initialization"); } };
   globalThis.fetch = (async () => Response.json({ urls: [], dataVersion: 2,
@@ -111,6 +111,20 @@ test("an unknown remote state shows retry feedback without an upgrade dialog", a
   act(() => render(<UpgradePrompt><UpgradeWarning /></UpgradePrompt>, host));
   await act(async () => { await Bun.sleep(5); });
   expect(host.querySelector("dialog")).toBeNull();
-  expect(host.textContent).toContain("403");
-  expect(host.textContent).toContain("重试");
+  expect(host.textContent).not.toContain("403");
+  expect(host.textContent).not.toContain("重试");
+});
+
+test("desktop status distinguishes partial outage and missing local status", async () => {
+  const { syncStatusLabel } = await import("../desktop-sync-status.tsx");
+  const map = { state: { state: "peer_error" }, places: [
+    { url: "http://offline", freshness: "error" },
+    { url: "s3://working", freshness: "current" },
+  ] } as unknown as import("../api.ts").DataMap;
+  expect(syncStatusLabel(map, false)).toBe("部分连接不可用");
+  expect(syncStatusLabel(map, true)).toBe("状态暂不可用");
+  map.places.pop();
+  expect(syncStatusLabel(map, false)).toBe("同步暂不可用");
+  map.places[0]!.freshness = "disabled";
+  expect(syncStatusLabel(map, false)).toBe("");
 });
