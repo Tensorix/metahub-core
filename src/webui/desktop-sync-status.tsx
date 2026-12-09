@@ -17,7 +17,8 @@ const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(fn => fn());
 async function refresh() {
   if (reading) return reading;
-  reading = api.syncHealth().then(value => { snapshot = value; unavailable = false; })
+  reading = api.syncHealth().then(value => { snapshot = value; unavailable = false;
+    for (const place of value.places) if (place.url && place.freshness === "current") failures.delete(place.url); })
     .catch(() => { unavailable = true; }).finally(() => { reading = undefined; emit(); });
   return reading;
 }
@@ -69,7 +70,7 @@ function StatusPanel({ close }: { close: () => void }) {
     {!snapshot && !unavailable && <p>{t("正在读取状态…")}</p>}
     {snapshot?.places.filter(p => p.url && p.freshness !== "disabled").map(p => <div class="desktop-sync-row" key={p.url!}>
       <div class="desktop-sync-row-head"><strong>{p.label}</strong>
-        <button class="btn btn-ghost" disabled={unavailable || busy.has(p.url!)} onClick={() => void retry(p.url!)}>{t(busy.has(p.url!) ? "正在重试…" : "重试同步")}</button></div>
+        {(busy.has(p.url!) || p.freshness !== "current") && <button class="btn btn-ghost" disabled={unavailable || busy.has(p.url!)} onClick={() => void retry(p.url!)}>{t(busy.has(p.url!) ? "同步中" : p.freshness === "error" || failures.has(p.url!) ? "重试同步" : "立即同步")}</button>}</div>
       <div role="status">{t(failures.has(p.url!) ? "重试未完成，请稍后再试" : p.freshness === "error" ? "同步暂未完成" : p.freshness === "behind" ? "等待同步" : p.freshness === "current" ? "当前版本已确认" : "等待确认")}</div>
       <small>{p.syncedAt ? t("上次同步成功") + " · " + timeAgo(p.syncedAt) : t("尚未完成首次同步")}</small>
       {p.error && <details><summary>{t("技术详情")}</summary><p>{connectionDetails(p.url!)}</p><button class="btn btn-ghost" onClick={async e => { const button = e.currentTarget; try { await navigator.clipboard.writeText(connectionDetails(p.url!)); button.textContent = t("已复制"); } catch { /* Details remain selectable. */ } }}>{t("复制详情")}</button></details>}
