@@ -26,6 +26,7 @@
   ],
   "scripts": {
     "dev": "bun --hot src/cli/index.ts",
+    "desktop": "bun run --cwd apps/desktop dev",
     "build": "bun run scripts/build.ts",
     "build:shell": "bun run scripts/build-shell.ts",
     "build:share-viewer": "bun run scripts/build-share-viewer.ts",

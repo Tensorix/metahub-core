@@ -49,6 +49,16 @@ macOS 安装新版后可用 `open 'mh://doc/<文档ID>'`，分别在 App 已运�
 
 ## 开发
 
+在仓库根目录运行：
+
+```sh
+bun install
+bun install --cwd apps/desktop
+bun run desktop    # 构建 main/preload 和文件编辑器，然后启动 Electron
+```
+
+也可以在 `apps/desktop` 目录运行：
+
 ```sh
 bun install
 bun run dev        # 构建 main/preload、启动 Electron、从源码 spawn 边车

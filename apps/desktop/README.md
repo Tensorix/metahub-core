@@ -70,6 +70,16 @@ Browsers may ask permission before opening the app.
 
 ## Develop
 
+From the repository root:
+
+```sh
+bun install
+bun install --cwd apps/desktop
+bun run desktop    # build main/preload and the file editor, then launch Electron
+```
+
+Or, from `apps/desktop`:
+
 ```sh
 bun install
 bun run dev        # build main/preload, launch Electron, spawn sidecar from source
