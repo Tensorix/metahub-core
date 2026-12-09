@@ -35,7 +35,7 @@ import {
 import { pickLocale } from "./locale.ts";
 
 export interface RunningServer {
-  server: ReturnType<typeof Bun.serve>;
+  server: ServerListener;
   node: string;
   port: number;
   /** Resolved bind address (loopback unless explicitly exposed). */
@@ -71,7 +71,15 @@ export class PortInUseError extends MhError {
   }
 }
 
+export interface ServerListener {
+  port: number | undefined;
+  stop(): void;
+  requestIP(req: Request): { address: string } | null;
+}
+
 export interface ServerOptions {
+  /** Private runtime adapter; omitted for normal HTTP servers. */
+  listen?: (fetch: (req: Request, server: ServerListener) => Promise<Response>) => ServerListener;
   port?: number;
   /** Bind address. Defaults to 127.0.0.1; pass "0.0.0.0" to expose. */
   host?: string;
@@ -145,7 +153,9 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
   process.env.METAHUB_APP ??= "server";
   const tDb = Date.now();
   let db = openMetahub();
-  const startupVersionCheck = inspectWorkspaceVersion(db);
+  const startupVersionCheck = inspectWorkspaceVersion(db).catch(error => {
+    console.error("[sync] workspace version inspection failed", error instanceof Error ? error.message : String(error));
+  });
   const dbMs = Date.now() - tDb;
   const node = getNodeId(db);
   const ctx: RouteCtx = {
@@ -215,17 +225,13 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
       .finally(() => { preparation = undefined; });
     return preparation;
   }
-  let server: ReturnType<typeof Bun.serve>;
+  let server: ServerListener;
   const tServe = Date.now();
   try {
-    server = Bun.serve({
-    port,
-    hostname: host,
-    tls: opts.tls
-      ? { cert: Bun.file(opts.tls.certPath), key: Bun.file(opts.tls.keyPath) }
-      : undefined,
-    async fetch(req, srv) {
-      await startupVersionCheck;
+    const handle = async (req: Request, srv: ServerListener): Promise<Response> => {
+      // Desktop serves its verified local replica immediately. Remote inspection
+      // still runs in the background and preserves persistent version locks.
+      if (!opts.loopbackUiOnly) await startupVersionCheck;
       await prepareWorkspace();
       const url = new URL(req.url);
       if (opts.loopbackUiOnly) {
@@ -380,7 +386,10 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
       if (route) return dispatchRoute(route, req);
 
       return new Response("not found", { status: 404 });
-    },
+    };
+    server = opts.listen ? opts.listen(handle) : Bun.serve({ port, hostname: host,
+      tls: opts.tls ? { cert: Bun.file(opts.tls.certPath), key: Bun.file(opts.tls.keyPath) } : undefined,
+      fetch: handle,
     });
   } catch (e) {
     // Bun.serve throws synchronously on a bind failure. Turn the raw EADDRINUSE

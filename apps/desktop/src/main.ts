@@ -1,11 +1,15 @@
+import { desktopProtocol } from "./desktop-protocol";
+import { pathToFileURL } from "node:url";
+import { APP_ORIGIN, isAppUrl } from "./local-transport";
+import { launchLocalCore, type LocalCore } from "./sidecar-client";
 import { LIGHT_THEME, DARK_THEME } from "../../../src/core/ui-theme.ts";
 /**
  * Electron main process for the Metahub desktop app.
  *
  * Runs on Electron's bundled Node runtime. It spawns the Bun sidecar
- * (server-entry.ts) which starts the real metahub server, discovers the
- * sidecar's port from stdout, waits for /health, then loads the embedded
- * WebUI in a BrowserWindow. No core logic lives here — this is just a shell.
+ * (server-entry.ts) which serves the existing request handler over private
+ * local IPC. After a versioned handshake and local health check, it loads
+ * the embedded WebUI through the metahub-app protocol. No core logic lives here — this is just a shell.
  *
  * It also hosts the Quick Notes window: a small, optionally-translucent,
  * always-on-top markdown window summoned by a global shortcut or the tray
@@ -29,6 +33,8 @@ import {
   screen,
   shell,
   Tray,
+  protocol,
+  net,
 } from "electron";
 import { spawn, type ChildProcess } from "node:child_process";
 import { accessSync, constants, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -68,9 +74,6 @@ function perfWindow(win: BrowserWindow, label: string): void {
   wc.once("did-finish-load", () => perf(`${label} did-finish-load`));
 }
 
-const HEALTH_PATH = "/health"; // mirrors src/core/sync/protocol.ts
-const HEALTH_TIMEOUT_MS = 15_000;
-const HEALTH_INTERVAL_MS = 150;
 
 const DEFAULT_NOTE_SHORTCUT = "CommandOrControl+Shift+Space";
 const DEFAULT_BOARD_SHORTCUT = "CommandOrControl+Shift+B";
@@ -149,7 +152,11 @@ function appFile(...segments: string[]): string {
   return join(app.getAppPath(), ...segments);
 }
 
-import { desktopOrigin } from "./loopback";
+const desktopOrigin = (_port?: number) => APP_ORIGIN;
+protocol.registerSchemesAsPrivileged([{ scheme: "metahub-app", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
+let localCore: LocalCore | null = null;
+let reconnecting: Promise<number> | null = null;
+let coreSuspended = false;
 
 let sidecar: ChildProcess | null = null;
 
@@ -281,61 +288,23 @@ function resolveSidecarCommand(): { cmd: string; args: string[] } {
   return { cmd: resolveBun(), args: ["run", appFile("src", "server-entry.ts")] };
 }
 
-/** Spawn the Bun sidecar and resolve with the port it prints on stdout. */
-function startSidecar(port = 0): Promise<number> {
-  const { cmd, args } = resolveSidecarCommand();
-
-  return new Promise<number>((resolve, reject) => {
-    const child = spawn(cmd, args, {
-      stdio: ["ignore", "pipe", "pipe"],
-      // METAHUB_APP tags this device as the desktop app in the synced roster.
-      env: { ...process.env, METAHUB_APP: "desktop", METAHUB_RESTART_PORT: String(port) },
-    });
-    sidecar = child;
-    perf("sidecar spawned");
-
-    let settled = false;
-    const fail = (err: Error) => {
-      if (settled) return;
-      settled = true;
-      reject(err);
-    };
-
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => {
-      process.stdout.write(`[sidecar] ${chunk}`);
-      const m = chunk.match(/METAHUB_PORT=(\d+)/);
-      if (m && !settled) {
-        settled = true;
-        perf("sidecar port received");
-        resolve(Number(m[1]));
-      }
-    });
-    child.stderr.setEncoding("utf8");
-    child.stderr.on("data", (chunk: string) => process.stderr.write(`[sidecar] ${chunk}`));
-
-    child.on("error", (err) => fail(new Error(`failed to launch sidecar (${cmd}): ${err.message}`)));
-    child.on("exit", (code) => fail(new Error(`sidecar exited early (code ${code})`)));
-  });
-}
-
-/** Poll /health until the server answers ok, or time out. */
-async function waitForHealth(port: number): Promise<void> {
-  const url = `${desktopOrigin(port)}${HEALTH_PATH}`;
-  const deadline = Date.now() + HEALTH_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(url);
-      if (res.ok) {
-        const body = (await res.json()) as { ok?: boolean };
-        if (body.ok) return;
-      }
-    } catch {
-      // not up yet
-    }
-    await new Promise((r) => setTimeout(r, HEALTH_INTERVAL_MS));
+/** Start and verify the private sidecar; retain the gate’s numeric ready marker. */
+async function startSidecar(_port = 0): Promise<number> {
+  const command = resolveSidecarCommand();
+  try { localCore = await launchLocalCore(command); }
+  catch (error) {
+    const bundled = join(process.resourcesPath ?? "", sidecarBinaryName());
+    if (!app.isPackaged || command.cmd === bundled) throw error;
+    console.warn("[desktop] cached core rejected; trying bundled core");
+    localCore = await launchLocalCore({ cmd: bundled, args: [] });
   }
-  throw new Error(`server did not become healthy within ${HEALTH_TIMEOUT_MS}ms`);
+  sidecar = localCore.child;
+  return 1; // Stable generation-independent address; no TCP port is allocated.
+}
+async function waitForHealth(_port: number): Promise<void> {
+  if (!localCore) throw new Error("Local core unavailable");
+  const res = await localCore.fetch(new Request(APP_ORIGIN + "/health", { signal: AbortSignal.timeout(2000) }));
+  if (!res.ok || !(await res.json() as { ok?: boolean }).ok) throw new Error("Local core health check failed");
 }
 
 // ---- windows ---------------------------------------------------------------
@@ -675,12 +644,9 @@ function openFileWindow(absPath: string): void {
     onFirstWindowShown();
   });
   if (shell) {
-    // theme rides the query string: file:// shares no localStorage with the
-    // sidecar origin, so the shell's inline script resolves from this param
-    // (falling back to the OS preference) to avoid a wrong-theme flash.
-    void win.loadFile(shell, {
-      query: { path: absPath, theme: nativeTheme.shouldUseDarkColors ? "dark" : "light", lang: getLocale() },
-    });
+    // The packaged file editor is served before the core is ready. Resolve
+    // its initial theme from the native setting to avoid a wrong-theme flash.
+    void win.loadURL(`${APP_ORIGIN}/_desktop/file-editor.html?${new URLSearchParams({ path: absPath, theme: nativeTheme.shouldUseDarkColors ? "dark" : "light", lang: getLocale() })}`);
   } else {
     const params = new URLSearchParams({ path: absPath });
     void win.loadURL(`${serverOrigin()}/#file?${params.toString()}`);
@@ -1214,10 +1180,11 @@ function registerIpc(): void {
   ipcMain.handle("replica:rebuild", async (event, url: unknown, automatic: unknown = false) => {
     const origin = desktopOrigin(serverGate.port);
     if (event.sender !== mainWin?.webContents || event.senderFrame !== event.sender.mainFrame ||
-        new URL(event.senderFrame.url).origin !== origin || new URL(event.senderFrame.url).pathname !== "/")
+        !isAppUrl(event.senderFrame.url) || new URL(event.senderFrame.url).pathname !== "/")
       throw new Error("Untrusted recovery request");
     if (typeof url !== "string" || typeof automatic !== "boolean" || rebuilding || !sidecar) throw new Error("桌面副本正忙");
     rebuilding = true;
+    coreSuspended = true;
     let stopped = false;
     let rebuilt = false;
     const inputPaused: BrowserWindow[] = [];
@@ -1255,6 +1222,7 @@ function registerIpc(): void {
         documentWindows.resumeAll();
         for (const win of inputPaused) if (!win.isDestroyed()) win.setEnabled(true);
         rebuilding = false;
+        coreSuspended = false;
       }
     }
   });
@@ -1360,6 +1328,13 @@ function killSidecar(): void {
 // ---- lifecycle -------------------------------------------------------------
 
 app.whenReady().then(() => {
+  protocol.handle("metahub-app", desktopProtocol(async request => {
+    if (quitting || coreSuspended) return Response.json({ code: "busy", error: "本地服务正在维护，请稍后重试。" }, { status: 503 });
+    if (!localCore || localCore.child.exitCode !== null || localCore.child.signalCode !== null) {
+      await (reconnecting ??= startSidecar().finally(() => { reconnecting = null; }));
+    }
+    return localCore!.fetch(request);
+  }, name => net.fetch(pathToFileURL(appFile("dist", name)).href)));
   if (!ownsInstanceLock) return; // a protocol handoff must never start a second sidecar
   perf("app ready");
   if (legacyServiceWorkerCleanup.quarantined.length > 0) {
@@ -1422,7 +1397,7 @@ interface BootOpts {
  *  of the server state machine. */
 async function bootServer(opts: BootOpts): Promise<void> {
   try {
-    const port = await startSidecar();
+    const port = await (reconnecting ??= startSidecar().finally(() => { reconnecting = null; }));
     await waitForHealth(port);
     perf("server healthy");
     serverGate.markReady(port);

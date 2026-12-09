@@ -1,3 +1,4 @@
+import { isAppUrl } from "./local-transport";
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, screen, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -29,7 +30,7 @@ export function installDocumentWindows(options: {
   const resume = (win: BrowserWindow) => { if (!win.isDestroyed()) win.webContents.send("documents:resume"); };
   const trusted = (event: IpcMainEvent | IpcMainInvokeEvent) => {
     if (!origin || event.senderFrame !== event.sender.mainFrame) return false;
-    try { const url = new URL(event.senderFrame.url); return url.origin === origin && url.pathname === "/"; }
+    try { const url = new URL(event.senderFrame.url); return isAppUrl(event.senderFrame.url) && url.pathname === "/"; }
     catch { return false; }
   };
 

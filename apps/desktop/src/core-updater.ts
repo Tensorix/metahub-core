@@ -1,3 +1,5 @@
+import { launchLocalCore } from "./sidecar-client";
+import { INTERNAL_ORIGIN } from "./local-transport";
 /**
  * Auto-updates the core "sidecar" binary from GitHub Releases.
  *
@@ -152,36 +154,16 @@ async function sweepStaleTmp(dir: string): Promise<void> {
  */
 async function reportedVersion(binPath: string): Promise<string> {
   const home = await mkdtemp(join(tmpdir(), "mh-core-verify-"));
-  const child = spawn(binPath, [], {
-    stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, HOME: home, USERPROFILE: home },
-  });
+  let core: Awaited<ReturnType<typeof launchLocalCore>> | undefined;
   try {
-    // Contract with sidecar.ts: the bound port is printed as `METAHUB_PORT=<n>`.
-    const port = await new Promise<number>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("timed out reading sidecar port")), 20_000);
-      const onData = (chunk: Buffer): void => {
-        const m = chunk.toString().match(/METAHUB_PORT=(\d+)/);
-        if (m) {
-          clearTimeout(timer);
-          resolve(Number(m[1]));
-        }
-      };
-      child.stdout?.on("data", onData);
-      child.stderr?.on("data", onData);
-      child.on("exit", (code) => {
-        clearTimeout(timer);
-        reject(new Error(`sidecar exited (code ${code}) before announcing a port`));
-      });
-      child.on("error", reject);
-    });
-    const res = await fetch(`http://127.0.0.1:${port}/docs.json`);
-    if (!res.ok) throw new Error(`/docs.json returned ${res.status}`);
-    const v = ((await res.json()) as { info?: { version?: string } }).info?.version;
-    if (!v) throw new Error("sidecar /docs.json missing info.version");
-    return v;
+    core = await launchLocalCore({ cmd: binPath, args: [] }, { ...process.env, METAHUB_HOME: home });
+    const res = await core.fetch(new Request(INTERNAL_ORIGIN + "/docs.json", { signal: AbortSignal.timeout(2000) }));
+    if (!res.ok) throw new Error("Core version verification failed");
+    const version = ((await res.json()) as { info?: { version?: string } }).info?.version;
+    if (!version) throw new Error("Core did not report a version");
+    return version;
   } finally {
-    child.kill();
+    await core?.stop();
     await rm(home, { recursive: true, force: true });
   }
 }

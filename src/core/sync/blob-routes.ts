@@ -127,7 +127,7 @@ export const blobRoutes: Route[] = [
         const present = await Promise.all(want.map((h) => blobExists(h)));
         return Response.json({ has: want.filter((_h, i) => present[i]) });
       } catch (err) {
-        return errorResponse(err);
+        return errorResponse(err, req);
       }
     },
   },
@@ -162,7 +162,7 @@ export const blobRoutes: Route[] = [
           url: `/blob/${info.hash}${e ? "." + e : ""}`,
         });
       } catch (err) {
-        return errorResponse(err);
+        return errorResponse(err, req);
       }
     },
   },

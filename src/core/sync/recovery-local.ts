@@ -93,7 +93,13 @@ export function upgradeBuckets(db: DbDriver): string[] {
 export async function inspectConnectedWorkspaceAccess(db: DbDriver) {
   const { inspectWorkspaceAccess, connectedWorkspaceTarget } = await import("./workspace-recovery.ts");
   for (const peer of listPeers(db).filter(p => p.enabled && (p.kind === "http" || p.kind === "s3" && p.config)))
-    await inspectWorkspaceAccess(db, connectedWorkspaceTarget(db, peer.url));
+    {
+      const target = connectedWorkspaceTarget(db, peer.url);
+      const signal = AbortSignal.timeout(8000);
+      if (target.kind === "http") target.signal = signal;
+      else target.client = storageClientFor(target.config, { signal });
+      await inspectWorkspaceAccess(db, target);
+    }
   return workspaceAccess(db).filter(state => listPeers(db).some(p => p.enabled && p.url === state.url));
 }
 
@@ -188,4 +194,18 @@ export function installLocalConnections(
       .query("UPDATE peers SET enabled=? WHERE url=?")
       .run(peer.enabled, peer.url);
   }
+}
+
+// A snapshot read must never wait for cloud access. Coalesce background probes
+// across windows and focus events; failures preserve persisted version locks.
+const desktopChecks = new WeakMap<DbDriver, { until: number; task: Promise<void> }>();
+export function refreshDesktopCompatibility(db: DbDriver): void {
+  const previous = desktopChecks.get(db);
+  if (previous && previous.until > Date.now()) return;
+  const state = { until: Infinity, task: Promise.resolve() };
+  desktopChecks.set(db, state);
+  state.task = (async () => {
+    await inspectWorkspaceVersion(db);
+    await inspectConnectedWorkspaceAccess(db);
+  })().catch(() => {}).finally(() => { state.until = Date.now() + 30_000; });
 }

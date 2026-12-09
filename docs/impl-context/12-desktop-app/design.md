@@ -1,5 +1,7 @@
 # 桌面端(Bun + Electron)设计文档
 
+> 当前实现更新：桌面壳默认通过 `metahub-app://desktop/` 和私有 IPC 访问 Bun 核心，macOS/Linux 使用 Unix socket，Windows 使用原始命名管道。本地请求不再等待远端版本检查。传输、更新兼容与验收说明见 [桌面本地传输](../../../apps/desktop/LOCAL-TRANSPORT.md)。下文保留最初 HTTP sidecar 方案的设计背景；旧桌面壳和 CLI 仍使用该模式。
+
 承接 [07-webui/design.md](../07-webui/design.md)(Preact WebUI,由 `startServer()` 在 `/` 提供)与 [11-device-pairing-sync/design.md](../11-device-pairing-sync/design.md)(`startServer()` 内嵌同步服务 + 自动同步)。
 
 本文记录在 `apps/desktop` 下用 **Bun + Electron** 构建桌面端。**核心原则:复用既有 core/WebUI,不重复实现任何功能核心**——桌面端只是一层外壳。

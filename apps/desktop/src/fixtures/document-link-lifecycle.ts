@@ -64,6 +64,7 @@ class Window extends EventEmitter {
 class Tray extends EventEmitter { setToolTip() {} setContextMenu() {} }
 mock.module("electron", () => ({
   app, BrowserWindow: Window, Tray, ipcRenderer,
+  protocol: { registerSchemesAsPrivileged() {}, handle() {} }, net: {},
   contextBridge: { exposeInMainWorld: (_key: string, value: unknown) => { bridge = value; } },
   dialog: { showErrorBox: (title: string, message: string) => { throw new Error(`${title}: ${message}`); } },
   globalShortcut: { register: () => true, unregister() {} },
@@ -84,6 +85,13 @@ spyOn(childProcess, "spawn").mockImplementation((() => {
     queueMicrotask(() => child.stdout.emit("data", "METAHUB_PORT=12345\n"));
     return child;
 }) as unknown as typeof childProcess.spawn);
+mock.module("../sidecar-client", () => ({
+  launchLocalCore: async () => {
+    spawns++;
+    await healthPromise;
+    return { child: { exitCode: null, signalCode: null, kill() {} }, fetch: async () => new Response(JSON.stringify({ ok: true })), stop: async () => {} };
+  },
+}));
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 const macOpen = (url: string) => app.emit("open-url", { preventDefault() {} }, url);
 const forwardedOpen = (url: string) => app.emit("second-instance", {}, ["Metahub", url, "--flag"], profile);
@@ -114,12 +122,12 @@ let win = mainWindows()[0]!;
 assert.ok(win, "creates a main window after health");
 const received: string[] = [];
 if (scenario === "mac" || scenario === "argv") {
-  assert.equal(win.url, "http://127.0.0.1:12345/#/doc/doc_cold-123");
+  assert.equal(win.url, "metahub-app://desktop/#/doc/doc_cold-123");
   win.finish();
   bridge.onOpenDoc((id: string) => received.push(id));
   assert.deepEqual(received, ["doc_cold-123"]);
 } else if (scenario === "booting") {
-  assert.equal(win.url, "http://127.0.0.1:12345/#/doc/doc_latest-123");
+  assert.equal(win.url, "metahub-app://desktop/#/doc/doc_latest-123");
   win.finish();
   bridge.onOpenDoc((id: string) => received.push(id));
   assert.deepEqual(received, ["doc_latest-123"]);
@@ -135,7 +143,7 @@ if (scenario === "mac" || scenario === "argv") {
   macOpen("mh://doc/doc_reopened-123");
   assert.equal(mainWindows().length, 1);
   win = mainWindows()[0]!;
-  assert.equal(win.url, "http://127.0.0.1:12345/#/doc/doc_reopened-123");
+  assert.equal(win.url, "metahub-app://desktop/#/doc/doc_reopened-123");
   win.finish();
   bridge.onOpenDoc((id: string) => received.push(id));
   assert.deepEqual(received, ["doc_reopened-123"]);

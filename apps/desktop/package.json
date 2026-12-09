@@ -26,7 +26,7 @@
     "release": "bun run scripts/tag-release.ts"
   },
   "devDependencies": {
-    "electron": "^33.0.0",
+    "electron": "33.4.11",
     "electron-builder": "^26.0.0"
   },
   "trustedDependencies": [

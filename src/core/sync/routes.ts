@@ -55,6 +55,13 @@ const HTTP_STATUS: Record<MhErrorCode, number> = {
  *  semantic status, so HTTP clients can dispatch on `code` like CLI users
  *  dispatch on exit codes. */
 export function errorResponse(e: unknown, req?: Request, workspaceId?: string): Response {
+  const nativeCode = (e as { code?: string; cause?: { code?: string } } | null)?.code ?? (e as { cause?: { code?: string } } | null)?.cause?.code;
+  if (["FailedToOpenSocket", "ConnectionRefused", "ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "EADDRNOTAVAIL"].includes(nativeCode ?? "")) {
+    const requestId = req?.headers.get("x-request-id")?.match(/^[a-f0-9-]{36}$/)?.[0] ?? crypto.randomUUID();
+    console.warn("[request failed]", JSON.stringify({ requestId, code: nativeCode, method: req?.method, path: req ? new URL(req.url).pathname : undefined }));
+    const english = req && pickLocale(req) === "en";
+    return Response.json({ code: "network", requestId, error: english ? "The requested network resource is unavailable. Local content remains available; retry when connected." : "网络资源暂时无法访问。本地内容仍可使用，请恢复连接后重试。" }, { status: 502, headers: { "x-request-id": requestId } });
+  }
   const message = req ? localizeError(pickLocale(req), e) : e instanceof Error ? e.message : String(e);
   const code = errorCode(e);
   return Response.json(code ? { error: message, code, ...(code === "client_update_required" ? { ...asMhError(e)?.i18n?.params, workspaceId } : {}) } : { error: message }, {

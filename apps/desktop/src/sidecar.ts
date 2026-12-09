@@ -1,11 +1,13 @@
+import { knownDataVersion } from "../../../src/core/sync/data-version";
+import { workspaceAccess } from "../../../src/core/sync/workspace-access";
+import { listenLocal, TRANSPORT_VERSION } from "./local-transport";
 /**
  * Shared Bun sidecar startup for the Metahub desktop app.
  *
  * Electron's main process runs on Node and cannot use Bun-only APIs
  * (bun:sqlite, Bun.serve, ...), so the core sync server runs here, in a Bun
- * process. We reuse `startServer()` verbatim — no core changes — and print the
- * OS-assigned port on a parseable line so the Electron main process can
- * discover it and point a BrowserWindow at the embedded WebUI.
+ * process. The new shell selects a private IPC listener; older shells retain
+ * the HTTP listener and port announcement. Both use the same core handler.
  *
  * Two entrypoints call this:
  *  - server-entry.ts  — dev: run from source via `bun run` (WebUI builds lazily)
@@ -21,7 +23,7 @@ import { startServer } from "../../../src/core/sync/server.ts";
 import { serveWebui, warmWebui } from "../../../src/webui/server/assets.ts";
 import { webuiRoutes, webuiOnStart } from "../../../src/webui/server/routes.ts";
 
-import { inspectWorkspaceVersion, upgradeBuckets, inspectConnectedWorkspaceAccess } from "../../../src/core/sync/recovery-local.ts";
+import { refreshDesktopCompatibility, upgradeBuckets } from "../../../src/core/sync/recovery-local.ts";
 
 const recoveryRoutes: Route[] = [
   { method: "GET", path: "/api/local-recovery/upgrade", summary: "Available workspace upgrades", response: z.array(z.string()),
@@ -29,9 +31,8 @@ const recoveryRoutes: Route[] = [
   { method: "GET", path: "/api/local-recovery/compatibility", summary: "Workspace compatibility and recovery targets",
     response: z.object({ urls: z.array(z.string()), dataVersion: z.number(), workspaceAccess: z.array(z.any()) }),
     handler: async (_, { db }) => {
-      const dataVersion = await inspectWorkspaceVersion(db);
-      const workspaceAccess = await inspectConnectedWorkspaceAccess(db);
-      return Response.json({ urls: upgradeBuckets(db), dataVersion, workspaceAccess });
+      refreshDesktopCompatibility(db);
+      return Response.json({ urls: upgradeBuckets(db), dataVersion: knownDataVersion(db)?.dataVersion ?? 2, workspaceAccess: workspaceAccess(db) });
     } },
   { method: "GET", path: "/api/local-recovery/items", summary: "Pending desktop recovery items", response: z.any(),
     handler: (_, { db }) => Response.json(recoveryItems(db)) },
@@ -53,7 +54,15 @@ export function runSidecar(): void {
     return;
   }
   const t0 = Date.now();
+  const endpoint = process.argv.includes("--desktop-ipc-v1") ? { path: process.env.METAHUB_IPC_PATH!, token: process.env.METAHUB_IPC_TOKEN! } : null;
+  if (endpoint && (!endpoint.path || !endpoint.token)) throw new Error("Missing desktop transport credentials");
+  let local: ReturnType<typeof listenLocal> | undefined;
   const s = startServer({
+    ...(endpoint ? { listen: (handle: Parameters<NonNullable<import("../../../src/core/sync/server.ts").ServerOptions["listen"]>>[0]) => {
+      const listener = { port: 1, requestIP: () => null, stop: () => local?.stop() };
+      local = listenLocal(endpoint, req => handle(req, listener));
+      return listener;
+    } } : {}),
     debug: true, // no token auth: the window is the only client, bound to loopback
     host: desktopHost, // never exposed off the machine
     port: Number(process.env.METAHUB_RESTART_PORT || 0), // let the OS pick a free port, so we never clash with `mh --server`
@@ -64,7 +73,8 @@ export function runSidecar(): void {
   });
 
   // Contract with main.ts: this exact prefix is matched to extract the port.
-  console.log(`METAHUB_PORT=${s.port}`);
+  if (local) void local.ready.then(() => console.log(`METAHUB_IPC_READY=${TRANSPORT_VERSION}`), error => { console.error(error); process.exit(1); });
+  else console.log(`METAHUB_PORT=${s.port}`);
   console.log(`[perf] startServer total ${Date.now() - t0}ms`);
 
   // Pre-build the WebUI bundle in the background so the window's first
