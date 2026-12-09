@@ -65,25 +65,26 @@ function connectionDetails(url: string) {
 function StatusPanel({ close }: { close: () => void }) {
   const { snapshot, unavailable } = useStatus();
   return <section class="desktop-sync-panel" aria-label={t("同步状态")}>
-    <strong>{t("同步状态")}</strong>
+    <header class="desktop-sync-heading"><Icon name="cloudCheck" cls="ico sm" /><strong>{t("同步状态")}</strong></header>
     <p role="status">{t(unavailable ? "状态暂不可用" : "可继续使用本地内容")}</p>
     {!snapshot && !unavailable && <p>{t("正在读取状态…")}</p>}
-    {snapshot?.places.filter(p => p.url && p.freshness !== "disabled").map(p => <div class="desktop-sync-row" key={p.url!}>
-      <div class="desktop-sync-row-head"><strong>{p.label}</strong>
-        {(busy.has(p.url!) || p.freshness !== "current") && <button class="btn btn-ghost" disabled={unavailable || busy.has(p.url!)} onClick={() => void retry(p.url!)}>{t(busy.has(p.url!) ? "同步中" : p.freshness === "error" || failures.has(p.url!) ? "重试同步" : "立即同步")}</button>}</div>
-      <div role="status">{t(failures.has(p.url!) ? "重试未完成，请稍后再试" : p.freshness === "error" ? "同步暂未完成" : p.freshness === "behind" ? "等待同步" : p.freshness === "current" ? "当前版本已确认" : "等待确认")}</div>
+    {snapshot?.places.filter(p => p.url && p.freshness !== "disabled").map(p => <div class={`desktop-sync-row${p.freshness === "error" ? " is-warning" : ""}`} key={p.url!}>
+      <span class="desktop-sync-place-icon"><Icon name={p.kind === "bucket" ? "cloudCheck" : "server"} cls="ico sm" /></span><div class="desktop-sync-place-body">
+      <div class="desktop-sync-row-head"><strong title={p.label}>{p.label}</strong>
+        {(busy.has(p.url!) || p.freshness !== "current") && <button class="desktop-sync-action" disabled={unavailable || busy.has(p.url!)} onClick={() => void retry(p.url!)}>{t(busy.has(p.url!) ? "同步中" : p.freshness === "error" || failures.has(p.url!) ? "重试同步" : "立即同步")}</button>}</div>
+      <div class="desktop-sync-place-status" role="status">{t(failures.has(p.url!) ? "重试未完成，请稍后再试" : p.freshness === "error" ? "同步暂未完成" : p.freshness === "behind" ? "等待同步" : p.freshness === "current" ? "当前版本已确认" : "等待确认")}</div>
       <small>{p.syncedAt ? t("上次同步成功") + " · " + timeAgo(p.syncedAt) : t("尚未完成首次同步")}</small>
       {p.error && <details><summary>{t("技术详情")}</summary><p>{connectionDetails(p.url!)}</p><button class="btn btn-ghost" onClick={async e => { const button = e.currentTarget; try { await navigator.clipboard.writeText(connectionDetails(p.url!)); button.textContent = t("已复制"); } catch { /* Details remain selectable. */ } }}>{t("复制详情")}</button></details>}
-    </div>)}
+    </div></div>)}
     {snapshot && !snapshot.places.some(p => p.url && p.freshness !== "disabled") && <p>{t("尚未设置同步")}</p>}
-    <button class="btn btn-ghost" onClick={() => { close(); location.hash = "/settings?sec=backup"; }}>{t("管理同步连接")}</button>
+    <button class="desktop-sync-manage" onClick={() => { close(); location.hash = "/settings?sec=backup"; }}><Icon name="settings" cls="ico sm" /><span>{t("管理同步连接")}</span><Icon name="chevron" cls="ico sm" /></button>
   </section>;
 }
 export function DesktopSyncIndicator({ variant }: { variant: string }) {
   const { snapshot, unavailable } = useStatus();
   const label = busy.size ? "同步中" : syncStatusLabel(snapshot, unavailable);
   return <button class={`sync-ind sync-ind-${variant}${label ? " desktop-sync-attention" : ""}`} aria-label={t(label || "同步状态")} title={t(label || "同步状态")}
-    onClick={e => { void refresh(); openMenu(e.currentTarget, close => <StatusPanel close={close} />, { placement: variant === "footer" ? "above" : undefined }); }}>
+    onClick={e => { void refresh(); openMenu(e.currentTarget, close => <StatusPanel close={close} />, { label: t("同步状态"), placement: variant === "footer" ? "above" : undefined }); }}>
     <Icon name={label ? "cloudOff" : "cloudCheck"} cls="ico sm" />{label && <span>{t(label)}</span>}
   </button>;
 }
