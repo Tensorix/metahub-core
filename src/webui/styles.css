@@ -192,9 +192,12 @@
   .navitem .acts button { width:22px; height:22px; display:grid; place-items:center; color:var(--muted); border-radius:5px; }
   .navitem .acts button:hover { background:var(--hover-2); color:var(--fg); }
   .navchildren { margin-left:16px; border-left:1px solid var(--line-strong); padding-left:2px; }
-  .navitem.drop-into { box-shadow:inset 0 0 0 2px var(--accent); }
-  .navitem.drop-before { box-shadow:inset 0 2px 0 0 var(--accent); }
-  .navitem.drop-after { box-shadow:inset 0 -2px 0 0 var(--accent); }
+  .sb-pane .navitem:is(.drop-before,.drop-after,.drop-into)::after {
+    content:""; position:absolute; inset-inline:0; bottom:-2px;
+    height:2px; background:var(--accent); pointer-events:none;
+  }
+  .sb-pane .navitem.drop-before::after { top:-2px; bottom:auto; }
+  .sb-pane .navitem.drop-into::after { inset-inline-start:20px; }
   .dragging { opacity:.35; }
   /* Slim status row: sites/settings icon buttons left, version right. */
   .sb-footer { flex:none; display:flex; align-items:center; gap:2px; padding:5px 10px; border-top:1px solid var(--line); }
