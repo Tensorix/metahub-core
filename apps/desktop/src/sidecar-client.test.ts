@@ -21,7 +21,13 @@ test("real Bun sidecar starts with private IPC and serves version without TCP", 
     expect(((await response.json()) as any).info.version).toBeTruthy();
   } finally {
     await core?.stop();
-    await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    try {
+      await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (error) {
+      // Bun SQLite can retain mapped pages until this test process exits on
+      // Windows. Keep only that isolated temp directory for the OS cleanup.
+      if (process.platform !== "win32" || (error as NodeJS.ErrnoException).code !== "EBUSY") throw error;
+    }
   }
 }, 20000);
 
@@ -79,6 +85,12 @@ test("offline IPC preserves a known incompatible workspace write lock", async ()
     expect(((await write.json()) as any).code).toBe("client_update_required");
   } finally {
     await core?.stop();
-    await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    try {
+      await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (error) {
+      // Bun SQLite can retain mapped pages until this test process exits on
+      // Windows. Keep only that isolated temp directory for the OS cleanup.
+      if (process.platform !== "win32" || (error as NodeJS.ErrnoException).code !== "EBUSY") throw error;
+    }
   }
 }, 20000);
