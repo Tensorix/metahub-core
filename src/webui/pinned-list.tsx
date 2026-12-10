@@ -3,6 +3,7 @@ import type { VNode } from "preact";
 import { startGhostDrag } from "./pointer-drag.ts";
 import { useMemo, useRef } from "preact/hooks";
 import type { Site } from "./api.ts";
+import { SiteFavicon } from "./site-favicon.tsx";
 import type { ListKind, useSidebarPins } from "./sidebar-pins.ts";
 import { Icon } from "./icons.tsx";
 import { t } from "./i18n/t.ts";
@@ -101,7 +102,9 @@ export function PinnedSite({ site, active, onOpen, onMenu }: {
   const label = site.title || site.name;
   return <div class="sb-shortcut" onContextMenu={e => { e.preventDefault(); onMenu(e, site); }}>
     <button class="sb-shortcut-open" aria-current={active ? "page" : undefined} title={label} onClick={onOpen}>
-      <span class="sb-site-circle" aria-hidden="true">{Array.from(label.trim())[0]?.toLocaleUpperCase() || "S"}</span>
+      <span class="sb-site-circle" aria-hidden="true">
+        <SiteFavicon site={site} fallback={Array.from(label.trim())[0]?.toLocaleUpperCase() || "S"} />
+      </span>
       <span class="sb-shortcut-name">{label}</span>
     </button>
     <span class="sb-shortcut-actions">

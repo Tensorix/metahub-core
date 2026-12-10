@@ -69,7 +69,7 @@ import { search, querySearchIncrementally, type SearchQuery } from "../../core/s
 import {
   resolveSite,
   resolveSiteFileRow,
-  listSites,
+  listSiteSummaries,
   listFiles,
   createSite,
   updateSite,
@@ -77,7 +77,6 @@ import {
   deleteFile,
   putFileInline,
   fileCount,
-  fileCounts,
   fileSizeOf,
   type FileEncoding,
 } from "../../core/sites-core.ts";
@@ -1107,10 +1106,7 @@ const ops: Record<string, Op> = {
   // sites management (offline / no-origin): portable read+write paths so the
   // browser replica lists, creates, edits and deletes sites with no server.
   // Large-binary blob uploads are server-only (putFileInline throws on them).
-  listSites: () => {
-    const counts = fileCounts(db!); // one GROUP BY instead of a per-site N+1
-    return listSites(db!).map((s) => ({ ...s, file_count: counts.get(s.id) ?? 0 }));
-  },
+  listSites: () => listSiteSummaries(db!),
   listSiteFiles: (siteId: string) => listFiles(db!, siteId),
   createSite: (b: { name: string; title?: string; visibility?: "public" | "private" }) => {
     if (b.visibility === "public")

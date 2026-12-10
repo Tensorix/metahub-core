@@ -92,7 +92,7 @@ export default function HomeScreen() {
                   <SiteShortcut
                     key={site.id}
                     title={site.title}
-                    iconUri={site.iconUri}
+                    iconUris={sites.iconUris(site)}
                     onPress={() => {
                       setOpenError(null);
                       void sites

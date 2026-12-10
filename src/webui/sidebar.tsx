@@ -6,6 +6,7 @@ import { t, tIn } from "./i18n/t.ts";
 import { openDocumentWindow } from "./document-window-actions.ts";
 import { Icon } from "./icons.tsx";
 import { PinnedList, PinnedSite } from "./pinned-list.tsx";
+import { SiteFavicon } from "./site-favicon.tsx";
 import { useSidebarPins, type ListKind } from "./sidebar-pins.ts";
 import { BrandMark } from "./brand.tsx";
 import { SyncIndicator } from "./sync-indicator.tsx";
@@ -603,7 +604,7 @@ export function Sidebar(props: SidebarProps) {
                   onContextMenu={(e) => { e.preventDefault(); siteMenu(e, s); }}
                 >
                   <span class="emoji">
-                    <Icon name="globe" cls="ico sm" />
+                    <SiteFavicon site={s} fallback={<Icon name="globe" cls="ico sm" />} />
                   </span>
                   <span class="label">{s.title || s.name}</span>
                   <span class="acts">

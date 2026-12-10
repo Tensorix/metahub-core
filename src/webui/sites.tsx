@@ -23,6 +23,7 @@ import {
 import { openShareModal, SHARES_CHANGED } from "./share-modal.tsx";
 import { useSidebarPins } from "./sidebar-pins.ts";
 import { PinnedList, PinnedSite } from "./pinned-list.tsx";
+import { SiteFavicon } from "./site-favicon.tsx";
 import { Icon } from "./icons.tsx";
 import { useSkeletonRows, SkelLines } from "./skeleton.tsx";
 import type { Navigate } from "./view.ts";
@@ -528,7 +529,7 @@ export function SitesView({ navigate }: { navigate: Navigate }) {
               >
                 <div class="site-card-head">
                   <span class="si">
-                    <Icon name="globe" />
+                    <SiteFavicon site={s} fallback={<Icon name="globe" />} />
                   </span>
                   <div class="site-card-id">
                     <div class="slug">{s.name}</div>

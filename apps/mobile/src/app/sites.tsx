@@ -10,6 +10,7 @@ import { BrowseIcon } from "@/components/BrowseIcon";
 import { useListPins } from "@/lib/browse/use-list-pins";
 import type { MobileSite } from "@/lib/navigation/sites";
 import { SiteShortcut } from "@/components/SiteShortcut";
+import { SiteIcon } from "@/components/SiteIcon";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorBanner } from "@/components/ErrorBanner";
 export default function SitesScreen() {
@@ -121,7 +122,7 @@ export default function SitesScreen() {
                       >
                         <SiteShortcut
                           title={site.title}
-                          iconUri={site.iconUri}
+                          iconUris={sites.iconUris(site)}
                           onPress={() => open(site)}
                         />
                         {siteMenu(site)}
@@ -155,7 +156,7 @@ export default function SitesScreen() {
                 alignItems: "center",
               }}
             >
-              <BrowseIcon kind="site" />
+              <SiteIcon uris={sites.iconUris(item)} size={22} fallback={<BrowseIcon kind="site" />} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text
                   numberOfLines={2}

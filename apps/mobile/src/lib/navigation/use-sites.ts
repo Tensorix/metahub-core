@@ -4,7 +4,7 @@ import { useCallback, useSyncExternalStore } from "react";
 import * as WebBrowser from "expo-web-browser";
 import { useSession } from "@/lib/auth/session";
 import { useApiData, useLiveInvalidate } from "@/lib/api/hooks";
-import { mobileSites, type MobileSite } from "./sites";
+import { mobileSites, siteIconUris, type MobileSite } from "./sites";
 
 export function useSites() {
   const { replica, creds, siteResources } = useSession();
@@ -35,6 +35,7 @@ export function useSites() {
   return {
     ...state,
     open,
+    iconUris: (site: MobileSite) => siteIconUris(site.icons, siteResources.cached),
     missing: siteResources.missing,
     published: (site: MobileSite) =>
       site.url ? WebBrowser.openBrowserAsync(site.url) : undefined,

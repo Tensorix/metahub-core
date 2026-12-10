@@ -194,6 +194,8 @@ export interface Site {
   /** Raw serialized GrantSet register — parse via parseGrantSet only. */
   public_grants: string | null;
   file_count: number;
+  /** Root favicon paths and content revisions. Older servers omit this field. */
+  favicon_versions?: Record<string, string>;
 }
 
 // Anonymous/guest data grants (mirrors core grants-core.ts shapes).

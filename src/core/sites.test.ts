@@ -11,6 +11,7 @@ import {
   getSite,
   getSiteByName,
   listSites,
+  listSiteSummaries,
   updateSite,
   deleteSite,
   resolveSite,
@@ -289,6 +290,27 @@ test("fileCounts aggregates live files per site in one query", async () => {
   expect(counts.get(empty.id)).toBeUndefined();
   // agrees with the per-site count
   expect(counts.get(a.id)).toBe(fileCount(db, a.id));
+});
+
+test("list summaries track root favicon revisions and omit nested and deleted icons", () => {
+  const db = makeNode("icons");
+  try {
+    const site = createSite(db, { name: "icons" });
+    const summary = () => listSiteSummaries(db)[0]!;
+    expect(summary()).toMatchObject({ file_count: 0, favicon_versions: {} });
+    putFileInline(db, site.id, "favicon.svg", { data: "<svg/>" });
+    const revision = summary().favicon_versions["favicon.svg"];
+    expect(revision).toBeTruthy();
+    putFileInline(db, site.id, "assets/favicon.png", { data: Uint8Array.of(1) });
+    expect(summary()).toMatchObject({ file_count: 2, favicon_versions: { "favicon.svg": revision } });
+    expect(Object.keys(summary().favicon_versions)).toEqual(["favicon.svg"]);
+    putFileInline(db, site.id, "favicon.svg", { data: "<svg><circle/></svg>" });
+    expect(summary().favicon_versions["favicon.svg"]).not.toBe(revision);
+    deleteFile(db, site.id, "favicon.svg");
+    expect(summary().favicon_versions).toEqual({});
+  } finally {
+    db.close();
+  }
 });
 
 test("bytesToBase64 / base64ToBytes round-trip arbitrary bytes", () => {

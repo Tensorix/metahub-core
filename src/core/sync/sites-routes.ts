@@ -2,10 +2,9 @@ import { z } from "zod";
 import { MhError } from "../errors.ts";
 import { errorResponse, type Route, type RouteCtx } from "./routes.ts";
 import {
-  listSites,
+  listSiteSummaries,
   listFiles,
   fileSizeOf,
-  fileCounts,
   resolveSite,
   createSite,
   setSitePublicGrants,
@@ -53,7 +52,10 @@ const GrantSetSchema = z.object({
   ),
 });
 const SiteGrantsRes = z.object({ grants: GrantSetSchema });
-const SiteWithCountSchema = SiteSchema.extend({ file_count: z.number() });
+const SiteWithCountSchema = SiteSchema.extend({
+  file_count: z.number(),
+  favicon_versions: z.record(z.string(), z.string()),
+});
 const SiteFileSchema = z.object({
   id: z.string(),
   site_id: z.string(),
@@ -122,10 +124,7 @@ export const sitesRoutes: Route[] = [
     path: "/api/sites",
     summary: "List published sites (with file counts)",
     response: z.array(SiteWithCountSchema),
-    handler: handle((_req, { db }) => {
-      const counts = fileCounts(db); // one GROUP BY instead of a per-site N+1
-      return listSites(db).map((s) => ({ ...s, file_count: counts.get(s.id) ?? 0 }));
-    }),
+    handler: handle((_req, { db }) => listSiteSummaries(db)),
   },
   {
     method: "GET",

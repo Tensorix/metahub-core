@@ -5,6 +5,7 @@
 // everything here — server-side callers keep importing from sites.ts.
 
 import type { DbDriver } from "./driver.ts";
+import { siteIconPaths } from "../shared/site-icons.ts";
 import { MhError } from "./errors.ts";
 import { emit, grouped, withChangeGroup } from "./crdt.ts";
 import { newId } from "./ids.ts";
@@ -214,6 +215,28 @@ export function listSites(db: DbDriver): SiteRow[] {
   return db
     .query(`SELECT ${SITE_SELECT} FROM sites WHERE __deleted = 0 ORDER BY created_hlc`)
     .all() as SiteRow[];
+}
+
+/** List-view metadata, without reading file bodies or fetching a manifest per site. */
+export function listSiteSummaries(db: DbDriver) {
+  const rows = db.query(`
+    SELECT f.site_id, COUNT(*) AS file_count,
+      json_group_object(f.path, COALESCE((
+        SELECT MAX(hlc) FROM crdt_changes
+        WHERE dataset = 'site_files' AND row_id = f.id AND col IN ('content', 'content_type', 'encoding')
+      ), f.created_hlc, '')) FILTER (WHERE f.path IN (${siteIconPaths.map(() => "?").join(",")}))
+        AS favicon_versions
+    FROM site_files f WHERE f.__deleted = 0 GROUP BY f.site_id
+  `).all(...siteIconPaths) as { site_id: string; file_count: number; favicon_versions: string }[];
+  const bySite = new Map(rows.map(row => [row.site_id, row]));
+  return listSites(db).map(site => {
+    const row = bySite.get(site.id);
+    return {
+      ...site,
+      file_count: row?.file_count ?? 0,
+      favicon_versions: JSON.parse(row?.favicon_versions ?? "{}") as Record<string, string>,
+    };
+  });
 }
 
 /** Resolve a site ref (`site_…` id or name) to its row, or throw. */
