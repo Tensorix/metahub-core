@@ -29,8 +29,8 @@ export function PinnedList<T extends { id: string }>({ kind, source, pins, rende
     const group = element.parentElement;
     suppressClick.current = false;
     startGhostDrag(e, {
-      source: element, axis: kind === "sites" ? "x" : "y", ghostCls: "pin-ghost",
-      ghostText: element.querySelector(".label,.sb-shortcut-name")?.textContent ?? "",
+      source: element, axis: kind === "sites" ? "x" : "y",
+      ghostCls: "pin-preview", ghostElement: element.querySelector(".navitem,.sb-shortcut-open"),
       targetSelector: "[data-pin-id]", isSelf: target => target === element || target.parentElement !== group,
       canActivate: touch ? () => {
         if (performance.now() < touch.readyAt) touch.scrolling = true;

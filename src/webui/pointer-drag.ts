@@ -100,12 +100,13 @@ export function markDropHalf(
 
 // ---- ghost helpers -----------------------------------------------------------
 
-export function createDragGhost(cls: string, rect: DOMRect, text: string): HTMLElement {
+export function createDragGhost(cls: string, rect: DOMRect, content: string | Node): HTMLElement {
   const ghost = document.createElement("div");
   ghost.className = "drag-ghost " + cls;
   ghost.style.width = `${rect.width}px`;
   ghost.style.height = `${rect.height}px`;
-  ghost.textContent = text;
+  ghost.inert = true;
+  ghost.append(content);
   document.body.appendChild(ghost);
   return ghost;
 }
@@ -117,15 +118,15 @@ export function positionGhost(el: HTMLElement | null, left: number, top: number)
 
 // ---- composed drags ----------------------------------------------------------
 
-/** Grip-handle drag with a floating text ghost and before/after drop marking —
- *  the table grid's row and column reorder are this with different axes. */
+/** Reorder along an axis, optionally showing a floating text preview. */
 export function startGhostDrag(
   down: PointerDownLike,
   opts: {
     source: HTMLElement;
     axis: "x" | "y";
-    ghostCls: string;
-    ghostText: string;
+    ghostCls?: string;
+    ghostText?: string;
+    ghostElement?: Element | null;
     /** Candidate drop targets (closest() selector from the pointer position). */
     targetSelector: string;
     /** Dragging over the source itself clears the mark instead of targeting. */
@@ -145,7 +146,9 @@ export function startGhostDrag(
   startPointerDrag(down, {
     canActivate: opts.canActivate,
     onStart: () => {
-      ghost = createDragGhost(opts.ghostCls, rect, opts.ghostText);
+      if (opts.ghostCls) {
+        ghost = createDragGhost(opts.ghostCls, rect, opts.ghostElement?.cloneNode(true) ?? opts.ghostText ?? "");
+      }
       opts.source.classList.add("drag-source");
       document.body.classList.add("table-dragging");
       opts.onActivate?.();
