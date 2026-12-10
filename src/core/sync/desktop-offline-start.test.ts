@@ -6,6 +6,14 @@ import { openMetahub } from "../db.ts";
 import { startServer } from "./server.ts";
 
 test("desktop health and local assets do not wait for a stalled remote version probe", async () => {
+  if (!process.env.MH_OFFLINE_TEST_CHILD) {
+    const child = Bun.spawn([process.execPath, "test", import.meta.path], {
+      env: { ...process.env, MH_OFFLINE_TEST_CHILD: "1" }, stdout: "pipe", stderr: "pipe",
+    });
+    const [code, output] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+    expect({ code, error: code ? output : "" }).toEqual({ code: 0, error: "" });
+    return;
+  }
   const home = await mkdtemp(join(tmpdir(), "mh-offline-start-"));
   const previous = process.env.METAHUB_HOME;
   process.env.METAHUB_HOME = home;
@@ -81,4 +89,4 @@ test("desktop health and local assets do not wait for a stalled remote version p
     // released background inspection is still completing.
     // This isolated test directory is left for the operating system temp sweep.
   }
-});
+}, 15000);

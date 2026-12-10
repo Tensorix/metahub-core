@@ -21,7 +21,7 @@ test("real Bun sidecar starts with private IPC and serves version without TCP", 
     expect(((await response.json()) as any).info.version).toBeTruthy();
   } finally {
     await core?.stop();
-    await rm(home, { recursive: true, force: true });
+    await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }, 20000);
 
@@ -79,6 +79,6 @@ test("offline IPC preserves a known incompatible workspace write lock", async ()
     expect(((await write.json()) as any).code).toBe("client_update_required");
   } finally {
     await core?.stop();
-    await rm(home, { recursive: true, force: true });
+    await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }, 20000);

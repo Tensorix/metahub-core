@@ -26,6 +26,7 @@ jobs:
           bun-version: '1.3.14'
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile --cwd apps/desktop
+      - run: bun run apps/desktop/scripts/gen-core-version.ts
       - run: bun test ./apps/desktop/src ./src/core/sync/server-security.test.ts ./src/core/sync/network-error.test.ts ./src/core/sync/desktop-offline-start.test.ts
       - run: bun run build
       - if: runner.os != 'Linux'
