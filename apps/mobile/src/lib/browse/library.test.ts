@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { LibraryTree, readLibrary } from "./library";
+import { LibraryTree, pinnedLibraryRows, readLibrary } from "./library";
 test("10k library browses siblings independently, handles orphans and rebuilds moved rows", () => {
   const db = new Database(":memory:");
   db.exec(
@@ -35,6 +35,9 @@ test("10k library browses siblings independently, handles orphans and rebuilds m
     "documents",
     "",
   );
+  // Shortcuts resolve even when the tree hasn't loaded the branch or later pages.
+  expect(pinnedLibraryRows(db, "documents", ["d00500", "missing", "d09999"]).map(row => row.key))
+    .toEqual(["d00500", "d09999"]);
   expect(queries).toBe(1);
   expect(tree.rows().filter((r) => !r.more)).toHaveLength(60);
   let cursor = readLibrary(db, "documents", "", null);

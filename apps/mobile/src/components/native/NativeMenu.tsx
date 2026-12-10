@@ -7,7 +7,7 @@ import type { NativeMenuProps } from "./NativeMenu.types";
 
 export type { NativeMenuItem, NativeMenuProps } from "./NativeMenu.types";
 
-export function NativeMenu({ label, items, testID }: NativeMenuProps) {
+export function NativeMenu({ label, items, iconOnly, testID }: NativeMenuProps) {
   const { scheme, tokens } = useTheme();
   return (
     <MenuView
@@ -18,7 +18,7 @@ export function NativeMenu({ label, items, testID }: NativeMenuProps) {
       }))}
       onPressAction={({ nativeEvent }) => items.find((item) => item.id === nativeEvent.event)?.onPress()}
     >
-      <Text accessibilityRole="button" style={{ color: tokens.accent, padding: 12 }}>{label}</Text>
+      <Text accessibilityLabel={label} accessibilityRole="button" style={{ color: tokens.accent, padding: 12 }}>{iconOnly ? "⋯" : label}</Text>
     </MenuView>
   );
 }

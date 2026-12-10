@@ -16,6 +16,7 @@ export interface DragCallbacks {
   /** Distance (px) the pointer must travel before the drag activates.
    *  0 = active from the first move (resize handles). Default 4. */
   threshold?: number;
+  canActivate?: () => boolean;
   /** Fired once, when the threshold is crossed. */
   onStart?: (e: PointerEvent) => void;
   /** Fired for every move while active (after preventDefault). */
@@ -51,6 +52,7 @@ export function startPointerDrag(down: PointerDownLike, cb: DragCallbacks): void
     last=ev;
     if (!active) {
       if (Math.hypot(ev.clientX - down.clientX, ev.clientY - down.clientY) < threshold) return;
+      if (cb.canActivate && !cb.canActivate()) return;
       active = true;
       cb.onStart?.(ev);
     }
@@ -128,6 +130,7 @@ export function startGhostDrag(
     targetSelector: string;
     /** Dragging over the source itself clears the mark instead of targeting. */
     isSelf: (el: HTMLElement) => boolean;
+    canActivate?: () => boolean;
     onActivate?: () => void;
     onDrop: (target: HTMLElement, where: DropWhere) => void;
     onFinish?: (active: boolean) => void;
@@ -140,6 +143,7 @@ export function startGhostDrag(
   let target: HTMLElement | null = null;
   let where: DropWhere = "before";
   startPointerDrag(down, {
+    canActivate: opts.canActivate,
     onStart: () => {
       ghost = createDragGhost(opts.ghostCls, rect, opts.ghostText);
       opts.source.classList.add("drag-source");

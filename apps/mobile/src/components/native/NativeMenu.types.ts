@@ -8,6 +8,7 @@ export interface NativeMenuItem {
 
 export interface NativeMenuProps {
   label: string;
+  iconOnly?: boolean;
   items: NativeMenuItem[];
   testID?: string;
 }

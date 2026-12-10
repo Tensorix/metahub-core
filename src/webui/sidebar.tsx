@@ -5,6 +5,8 @@ import { NewSiteModal, SITES_CHANGED, openSiteMenu } from "./sites.tsx";
 import { t, tIn } from "./i18n/t.ts";
 import { openDocumentWindow } from "./document-window-actions.ts";
 import { Icon } from "./icons.tsx";
+import { PinnedList, PinnedSite } from "./pinned-list.tsx";
+import { useSidebarPins, type ListKind } from "./sidebar-pins.ts";
 import { BrandMark } from "./brand.tsx";
 import { SyncIndicator } from "./sync-indicator.tsx";
 import { clearDropMarks } from "./pointer-drag.ts";
@@ -52,7 +54,7 @@ let dragId: string | null = null;
 // OPEN; it defaults to closed). Legacy "db"/"docs" fold booleans may linger in
 // old storage; they're simply ignored.
 const SEC_KEY = "mh.sb.sections";
-type SbTab = "docs" | "db" | "sites";
+type SbTab = ListKind;
 interface SecState {
   tab?: SbTab;
   dbHidden?: boolean;
@@ -109,6 +111,7 @@ export function Sidebar(props: SidebarProps) {
   // Which list the sidebar shows. Switching remounts the pane (key={tab}) with
   // a direction-aware slide; the ref gate keeps the very first render still.
   const tab = sec.tab ?? "docs";
+  const pins = useSidebarPins(tab);
   const paneDir = useRef<"r" | "l">("r");
   const paneAnim = useRef(false);
   const setTab = (next: SbTab) => {
@@ -250,10 +253,16 @@ export function Sidebar(props: SidebarProps) {
       if (where === "into") expanded.add(tgt.id);
     });
 
+  const pinMenuItem = (id: string, close: () => void) => (
+    <MenuItem icon="pin" label={pins.ids.includes(id) ? t("取消置顶") : t("置顶")}
+      onClick={() => { close(); pins.toggle(id); }} />
+  );
+
   const dbMenu = (e: MouseEvent, db: Db) => {
     e.stopPropagation();
     openMenu(e, (close) => (
       <>
+        {pinMenuItem(db.id, close)}
         <MenuItem
           icon="hash"
           label={t("复制 ID")}
@@ -315,6 +324,7 @@ export function Sidebar(props: SidebarProps) {
   const siteMenu = (e: MouseEvent, s: Site) => {
     e.stopPropagation();
     openSiteMenu(e, s, {
+      pinAction: { pinned: pins.ids.includes(s.id), toggle: () => pins.toggle(s.id) },
       onOpenConfig: () => navigate({ kind: "site", name: s.name, tab: "config" }),
       onRenamed: (n) => {
         if (view.kind === "site" && view.name === s.name)
@@ -335,8 +345,15 @@ export function Sidebar(props: SidebarProps) {
       onContextMenu={(e) => { e.preventDefault(); dbMenu(e, db); }}
     >
       <span class="emoji">{db.icon || "🗂️"}</span>
-      <span class="label">{db.name}</span>
+      <button class="label" style={{ textAlign: "left" }}>{db.name}</button>
       <span class="acts">
+        <button {...tip(t("新建记录"))} onClick={e => {
+          e.stopPropagation();
+          guard(async () => {
+            const rec = await api.createRecord(db.id, {});
+            navigate({ kind: "db", id: db.id, rec: rec.id });
+          });
+        }}><Icon name="plus" cls="ico sm" /></button>
         <button {...tip(t("更多"))} onClick={(e) => dbMenu(e, db)}>
           <Icon name="dots" cls="ico sm" />
         </button>
@@ -349,6 +366,7 @@ export function Sidebar(props: SidebarProps) {
     const childCount = props.docs.filter((x) => x.parent_id === d.id).length;
     openMenu(e, (close) => (
       <>
+        {pinMenuItem(d.id, close)}
         {window.metahubDesktop?.documents && <>
           <MenuItem icon="externalLink" label={t("在独立窗口中打开")} onClick={() => { close(); void openDocumentWindow(d.id); }} />
           <MenuSep />
@@ -412,50 +430,52 @@ export function Sidebar(props: SidebarProps) {
 
   const renderTree = (parentId: string | null, depth = 0) => {
     const children = props.docs.filter((d) => d.parent_id === parentId);
-    return children.map((d) => {
-      const kids = props.docs.filter((x) => x.parent_id === d.id);
-      const open = kids.length > 0 && expanded.has(d.id);
-      return (
-        <div key={d.id} class={depth ? "navchildren" : ""}>
-          <div
-            class={"navitem" + (view.kind === "doc" && view.id === d.id ? " active" : "")}
-            draggable
-            onClick={() => navigate({ kind: "doc", id: d.id })}
-            onContextMenu={(e) => { e.preventDefault(); docMenu(e, d); }}
-            onDragStart={(e) => { e.stopPropagation(); dragId = d.id; (e.currentTarget as HTMLElement).classList.add("dragging"); }}
-            onDragEnd={(e) => { (e.currentTarget as HTMLElement).classList.remove("dragging"); clearDrop(); }}
-            onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); markDrop(e.currentTarget as HTMLElement, e); }}
-            onDrop={(e) => {
-              e.preventDefault(); e.stopPropagation();
-              const where = dropWhere(e.currentTarget as HTMLElement, e);
-              const src = dragId; dragId = null; clearDrop();
-              if (src) onDrop(src, d, where);
-            }}
-          >
-            <span
-              class={"tw" + (open ? " open" : "")}
-              onClick={(e) => { e.stopPropagation(); if (kids.length) toggle(d.id); }}
-            >
-              {kids.length > 0 && <Icon name="chevron" cls="ico sm" />}
-            </span>
-            <span class="emoji">
-              <Icon name="file" cls="ico sm" />
-            </span>
-            <span class="label">{d.title || t("无标题")}</span>
-            <span class="acts">
-              <button {...tip(t("新建子页"))} onClick={(e) => { e.stopPropagation(); newDoc(d.id); }}>
-                <Icon name="plus" cls="ico sm" />
-              </button>
-              <button {...tip(t("更多"))} onClick={(e) => docMenu(e, d)}>
-                <Icon name="dots" cls="ico sm" />
-              </button>
-            </span>
-          </div>
-          {open && renderTree(d.id, depth + 1)}
-        </div>
-      );
-    });
+    return children.map(d => docItem(d, depth));
   };
+
+  function docItem(d: DocSummary, depth: number, pinned = false) {
+    const kids = props.docs.filter((x) => x.parent_id === d.id);
+    const open = kids.length > 0 && expanded.has(d.id);
+    return (
+      <div key={d.id} class={depth ? "navchildren" : ""}>
+        <div
+          class={"navitem" + (view.kind === "doc" && view.id === d.id ? " active" : "")}
+          draggable={!pinned}
+          onClick={() => navigate({ kind: "doc", id: d.id })}
+          onContextMenu={(e) => { e.preventDefault(); docMenu(e, d); }}
+          onDragStart={(e) => { e.stopPropagation(); dragId = d.id; (e.currentTarget as HTMLElement).classList.add("dragging"); }}
+          onDragEnd={(e) => { dragId = null; (e.currentTarget as HTMLElement).classList.remove("dragging"); clearDrop(); }}
+          onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); markDrop(e.currentTarget as HTMLElement, e); }}
+          onDrop={(e) => {
+            e.preventDefault(); e.stopPropagation();
+            const where = dropWhere(e.currentTarget as HTMLElement, e);
+            const src = dragId; dragId = null; clearDrop();
+            if (src) onDrop(src, d, where);
+          }}
+        >
+          <span
+            class={"tw" + (open ? " open" : "")}
+            onClick={(e) => { e.stopPropagation(); if (kids.length) toggle(d.id); }}
+          >
+            {kids.length > 0 && <Icon name="chevron" cls="ico sm" />}
+          </span>
+          <span class="emoji">
+            <Icon name="file" cls="ico sm" />
+          </span>
+          <button class="label" style={{ textAlign: "left" }}>{d.title || t("无标题")}</button>
+          <span class="acts">
+            <button {...tip(t("新建子页"))} onClick={(e) => { e.stopPropagation(); newDoc(d.id); }}>
+              <Icon name="plus" cls="ico sm" />
+            </button>
+            <button {...tip(t("更多"))} onClick={(e) => docMenu(e, d)}>
+              <Icon name="dots" cls="ico sm" />
+            </button>
+          </span>
+        </div>
+        {open && renderTree(d.id, depth + 1)}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -541,7 +561,8 @@ export function Sidebar(props: SidebarProps) {
         >
           {tab === "docs" ? (
             <>
-              {renderTree(null)}
+              <PinnedList kind="docs" source={props.docs} pins={pins} renderItem={d => docItem(d, 0, true)} />
+              {!pins.all.collapsed && renderTree(null)}
               {props.docs.length === 0 && (
                 <button class="navitem sb-empty" onClick={() => newDoc(null)}>
                   <Icon name="plus" cls="ico sm" />
@@ -551,14 +572,15 @@ export function Sidebar(props: SidebarProps) {
             </>
           ) : tab === "db" ? (
             <>
-              {props.databases.filter((db) => !isDbCollapsed(db)).map((db) => dbItem(db))}
+              <PinnedList kind="db" source={props.databases} pins={pins} renderItem={db => dbItem(db)} />
+              {!pins.all.collapsed && props.databases.filter((db) => !isDbCollapsed(db)).map((db) => dbItem(db))}
               {props.databases.length === 0 && (
                 <button class="navitem sb-empty" onClick={() => openCreateDb((id) => navigate({ kind: "db", id }), props.onError)}>
                   <Icon name="plus" cls="ico sm" />
                   <span>{t("还没有数据表，新建一个")}</span>
                 </button>
               )}
-              {props.databases.some(isDbCollapsed) && (
+              {!pins.all.collapsed && props.databases.some(isDbCollapsed) && (
                 <>
                   <button class="sb-subfold" onClick={() => patchSec({ dbHidden: !sec.dbHidden })} aria-expanded={!!sec.dbHidden}>
                     <Icon name="chevron" cls={"ico sm chev" + (sec.dbHidden ? " open" : "")} />
@@ -570,7 +592,10 @@ export function Sidebar(props: SidebarProps) {
             </>
           ) : (
             <>
-              {(sites ?? []).map((s) => (
+              <PinnedList kind="sites" source={sites ?? []} pins={pins} renderItem={s =>
+                <PinnedSite key={s.id} site={s} active={view.kind === "site" && view.name === s.name}
+                  onOpen={() => navigate({ kind: "site", name: s.name })} onMenu={siteMenu} />} />
+              {!pins.all.collapsed && (sites ?? []).map((s) => (
                 <div
                   key={s.id}
                   class={"navitem" + (view.kind === "site" && view.name === s.name ? " active" : "")}

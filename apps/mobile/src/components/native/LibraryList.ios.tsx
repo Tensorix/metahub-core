@@ -38,6 +38,7 @@ import {
   contentShape,
   shapes,
   foregroundStyle,
+  font,
   refreshable,
 } from "@expo/ui/swift-ui/modifiers";
 import { DocumentRowActions } from "./DocumentRowActions.ios";
@@ -47,6 +48,11 @@ import type { ListProps } from "./LibraryList.types";
 import { replacementAnchor, type Row } from "../../lib/browse/library";
 export function LibraryList({
   actions,
+  pinned,
+  movePin,
+  all,
+  collapsed,
+  toggleCollapsed,
   rows,
   kind,
   changeKind,
@@ -68,7 +74,7 @@ export function LibraryList({
     previous.current = rows;
   }, [anchor, rows]);
   const render = useCallback(
-    ({ item }: { item: Row }) => {
+    ({ item, pinnedRow = false }: { item: Row; pinnedRow?: boolean }) => {
       if (item.more)
         return item.error ? (
           <Button
@@ -94,7 +100,7 @@ export function LibraryList({
             ? "doc.on.doc"
             : "doc.text";
       const rowModifiers = [
-        id(item.key),
+        id(pinnedRow ? "pin:" + item.key : item.key),
         listRowBackground(tokens.bg),
         listRowInsets({ top: 4, bottom: 4, leading: 4, trailing: 16 }),
         alignmentGuide("listRowSeparatorLeading", indent + 44 + 28 + 8),
@@ -162,6 +168,9 @@ export function LibraryList({
       );
       return (
         <DocumentRowActions
+          key={item.key}
+          showActions
+          reorderable={pinnedRow && (pinned?.length ?? 0) > 1}
           id={item.key}
           actions={actions}
           modifiers={rowModifiers}
@@ -170,7 +179,17 @@ export function LibraryList({
         </DocumentRowActions>
       );
     },
-    [actions, kind, more, toggle, open, tokens.bg],
+    [actions, kind, more, toggle, open, tokens.bg, pinned?.length],
+  );
+  const disclosure = (title: string, collapsed: boolean, toggle: () => void) => (
+    <Button onPress={toggle} modifiers={[buttonStyle("plain"), listRowBackground(tokens.bg),
+      accessibilityLabel((collapsed ? "展开" : "收起") + title)]}>
+      <HStack spacing={6} modifiers={[frame({ minHeight: 44 })]}>
+        <Image systemName={collapsed ? "chevron.right" : "chevron.down"} size={12} />
+        <Text modifiers={[font({ textStyle: "footnote" }), foregroundStyle(tokens.fgSoft)]}>{title}</Text>
+        <Spacer />
+      </HStack>
+    </Button>
   );
   return (
     <View
@@ -207,7 +226,20 @@ export function LibraryList({
                 modifiers={[listRowBackground(tokens.bg)]}
               />
             )}
-            {!rows.length && (
+            {!!pinned?.length && <>
+              {disclosure("已置顶 " + pinned.length, collapsed, toggleCollapsed)}
+              {!collapsed && <List.ForEach data={pinned} keyExtractor={item => "pin:" + item.key}
+                onMove={pinned.length > 1 ? ([from], to) => {
+                  if (from === undefined) return;
+                  const source = pinned[from];
+                  const target = pinned[to > from ? to - 1 : to];
+                  if (source && target) movePin(source.key, target.key, to > from ? "after" : "before");
+                } : undefined}>
+                {({ item }) => render({ item, pinnedRow: true })}
+              </List.ForEach>}
+            </>}
+            {all && disclosure(kind === "documents" ? "全部文档" : "全部数据表", all.collapsed, all.toggle)}
+            {!all?.collapsed && !rows.length && (
               <Text modifiers={[listRowBackground(tokens.bg)]}>
                 暂无匹配资料
               </Text>

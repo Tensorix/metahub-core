@@ -19,7 +19,7 @@ export function useDocumentMenu(id: string, actions: DocumentActions) {
     });
   }, [session, actions.kind, refresh]);
   return {
-    items: actions.menuItems(!!document?.parent_id),
+    items: actions.menuItems(!!document?.parent_id, id),
     available: !!document,
     refresh,
   };

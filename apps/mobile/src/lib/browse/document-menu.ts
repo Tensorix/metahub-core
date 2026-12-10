@@ -1,11 +1,11 @@
 import type { DbDriver } from "../../../../../src/core/driver";
 
 export type DocumentMenuAction =
-  "child" | "copy-id" | "rename" | "move-root" | "delete";
+  "pin" | "child" | "copy-id" | "rename" | "move-root" | "delete";
 export interface DocumentMenuItem {
   id: DocumentMenuAction;
   title: string;
-  symbol: "plus" | "number" | "pencil" | "arrow.up.right" | "trash";
+  symbol: "pin" | "pin.slash" | "plus" | "number" | "pencil" | "arrow.up.right" | "trash";
   destructive?: boolean;
 }
 export function documentMenuItems(hasParent: boolean): DocumentMenuItem[] {

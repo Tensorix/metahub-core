@@ -19,6 +19,16 @@ export type Row = {
   children?: boolean;
   path?: string;
 };
+export function pinnedLibraryRows(db: DbDriver, kind: LibraryKind, ids: string[]): Row[] {
+  if (!ids.length) return [];
+  const title = kind === "documents" ? "title" : "name";
+  const items = db.query(
+    `SELECT d.id, d.${title} AS title FROM json_each(?) p JOIN ${kind} d ON d.id=p.value
+     WHERE d.__deleted=0 ORDER BY p.key`,
+  ).all(JSON.stringify(ids)) as { id: string; title: string | null }[];
+  return items.map(item => ({ key: item.id, title: item.title || "未命名", branch: null, depth: 0 }));
+}
+
 const batch = 60;
 
 export function readLibrary(

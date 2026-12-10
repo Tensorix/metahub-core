@@ -11,7 +11,8 @@ import {
 import { Platform, View } from "react-native";
 import { useSession } from "@/lib/auth/session";
 import { useLiveInvalidate } from "@/lib/api/hooks";
-import { LibraryTree, type LibraryKind, type Row } from "@/lib/browse/library";
+import { useListPins } from "@/lib/browse/use-list-pins";
+import { pinnedLibraryRows, LibraryTree, type LibraryKind, type Row } from "@/lib/browse/library";
 import { useDocumentActions } from "@/lib/browse/use-document-actions";
 import { LibraryList } from "@/components/native/LibraryList";
 import { SectionSearch } from "@/components/native/SectionSearch";
@@ -25,7 +26,8 @@ function WorkspaceLibrary() {
     router = useRouter();
   const [kind, setKind] = useState<LibraryKind>("documents"),
     [query, setQuery] = useState("");
-  const actions = useDocumentActions(kind);
+  const pins = useListPins(kind);
+  const actions = useDocumentActions(kind, pins);
   const browse = useMemo(
     () => new LibraryTree(session.replica.db, kind, ""),
     [session.replica, kind],
@@ -103,7 +105,13 @@ function WorkspaceLibrary() {
     active.current = run();
     return active.current;
   };
+  // Refresh shortcut titles and deletion state with the underlying library.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pinned = useMemo(() => pinnedLibraryRows(session.replica.db, kind, pins.ids), [session.replica, kind, pins.ids, revision]);
   const listProps = {
+    movePin: pins.move,
+    collapsed: pins.collapsed,
+    toggleCollapsed: pins.toggleCollapsed,
     actions,
     kind,
     changeKind: setKind,
@@ -133,7 +141,7 @@ function WorkspaceLibrary() {
         </SectionSearch>
       )}
       <View style={{ flex: 1, display: needle && Platform.OS !== "android" ? "none" : "flex" }}>
-        <LibraryList {...listProps} rows={browseRows} />
+        <LibraryList {...listProps} pinned={pinned} all={pins.all} rows={pins.all.collapsed ? [] : browseRows} />
       </View>
       {!!needle && Platform.OS !== "android" && <LibraryList {...listProps} rows={rows} />}
       <BrowseCreate />

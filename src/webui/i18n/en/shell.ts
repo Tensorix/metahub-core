@@ -1,6 +1,11 @@
 import { plural, type Msg } from "./util.ts";
 
 export const shell = {
+  置顶: "Pin to top",
+  已置顶: "Pinned",
+  全部文档: "All documents",
+  全部数据表: "All tables",
+  全部站点: "All sites",
   "复制详情": "Copy details",
   "同步状态": "Sync status",
   "状态暂不可用": "Status unavailable",

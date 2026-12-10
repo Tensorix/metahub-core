@@ -128,6 +128,46 @@
   .sb-pane.in-l { animation:sb-pane-l .2s cubic-bezier(.22,1,.36,1); }
   @keyframes sb-pane-r { from { opacity:0; transform:translateX(14px); } }
   @keyframes sb-pane-l { from { opacity:0; transform:translateX(-14px); } }
+  .sb-list-heading { display:flex; align-items:center; gap:5px; padding:0 6px;
+    margin:0 0 5px; color:var(--muted); font-size:var(--fs-xs); font-weight:500; }
+  .sb-list-heading .ico { width:12px; height:12px; }
+  .sb-pins { padding:4px 0 10px; margin-bottom:12px; border-bottom:1px solid var(--line); }
+  .sb-shortcut { position:relative; display:flex; align-items:center; min-width:0; }
+  .sb-shortcut-open { display:flex; align-items:center; gap:6px; width:100%; min-height:32px;
+    min-width:0; padding:5px 6px; border-radius:var(--radius-sm); text-align:left;
+    color:var(--fg); font-size:var(--fs-ui); font-weight:500; }
+  .sb-shortcut-open:hover, .sb-shortcut-open[aria-current] { background:var(--hover-2); }
+  .sb-shortcut-name { min-width:0; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sb-pins-fold { display:flex; width:100%; align-items:center; gap:5px; min-height:24px; }
+  .sb-pins-fold span { font-variant-numeric:tabular-nums; margin-left:2px; }
+  .sb-shortcut-actions { display:flex; flex:none; color:var(--muted); }
+  .sb-shortcut-actions button { display:grid; place-items:center; min-width:24px; height:26px; border-radius:5px; }
+  @media (hover:hover) and (pointer:fine) {
+    .sb-shortcut-actions { opacity:0; }
+    .sb-shortcut:hover .sb-shortcut-actions, .sb-shortcut:focus-within .sb-shortcut-actions { opacity:1; }
+  }
+  .sb-shortcut-actions button:hover { color:var(--fg); background:var(--hover-2); }
+  .pin-slot { position:relative; min-width:0; }
+  .pin-slot[data-reorderable] { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  .pin-slot[data-reorderable] :is(.navitem,.label,.sb-shortcut-open) { cursor:grab; }
+  .pin-slot[data-reorderable] .navchildren :is(.navitem,.label) { cursor:pointer; }
+  .pin-slot.drop-before { box-shadow:inset 0 2px var(--accent); }
+  .pin-slot.drop-after { box-shadow:inset 0 -2px var(--accent); }
+  .sb-pins-sites .pin-slot.drop-before { box-shadow:inset 2px 0 var(--accent); }
+  .sb-pins-sites .pin-slot.drop-after { box-shadow:inset -2px 0 var(--accent); }
+  .pin-ghost { padding:5px 8px; overflow:hidden; white-space:nowrap; }
+  .sb-pins-sites { display:grid; grid-template-columns:repeat(auto-fill,minmax(62px,1fr)); gap:4px; }
+  .sb-pins-sites .sb-shortcut-open { flex-direction:column; justify-content:flex-start;
+    padding:8px 3px 5px; gap:5px; font-size:var(--fs-xs); }
+  .sb-pins-sites .sb-shortcut-actions { position:absolute; top:0; right:0; border-radius:50%; background:var(--sidebar); }
+  .sb-site-circle { display:grid; place-items:center; width:40px; height:40px; border-radius:50%;
+    color:var(--selected-icon-fg); background:var(--selected-icon-bg); font-size:18px; font-weight:600; }
+  .sb-shortcut-open[aria-current] .sb-site-circle { outline:1px solid var(--selected-border); }
+  @media (hover:none) {
+    .sb-pins-fold, .sb-shortcut-open { min-height:44px; }
+    .sb-shortcut-actions button { min-width:36px; height:40px; }
+    .sb-pins-sites .sb-shortcut-actions button { min-width:28px; height:28px; }
+  }
   .sb-subfold .chev { transition:transform .12s; }
   .sb-subfold .chev.open { transform:rotate(90deg); }
   /* Collapsed-databases group: a quiet tail row inside the 数据表 list for
@@ -148,7 +188,7 @@
   .navitem .emoji { width:20px; text-align:center; flex:none; font-size:var(--fs-body); }
   .navitem .label { flex:1; overflow:hidden; text-overflow:ellipsis; }
   .navitem .acts { display:flex; gap:1px; opacity:0; }
-  .navitem:hover .acts { opacity:1; }
+  .navitem:hover .acts, .navitem:focus-within .acts { opacity:1; }
   .navitem .acts button { width:22px; height:22px; display:grid; place-items:center; color:var(--muted); border-radius:5px; }
   .navitem .acts button:hover { background:var(--hover-2); color:var(--fg); }
   .navchildren { margin-left:16px; border-left:1px solid var(--line-strong); padding-left:2px; }

@@ -1,8 +1,14 @@
 import { Stack } from "expo-router";
 import { useState } from "react";
-import { FlatList, Text, View, Platform } from "react-native";
+import { FlatList, Pressable, Text, View, Platform } from "react-native";
 import { useTheme } from "@/lib/theme";
 import { useSites } from "@/lib/navigation/use-sites";
+import { DraggablePins } from "@/components/native/DraggablePins";
+import { ListDisclosure } from "@/components/native/PinnedLibraryHeader";
+import { NativeMenu } from "@/components/native/NativeMenu";
+import { BrowseIcon } from "@/components/BrowseIcon";
+import { useListPins } from "@/lib/browse/use-list-pins";
+import type { MobileSite } from "@/lib/navigation/sites";
 import { SiteShortcut } from "@/components/SiteShortcut";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorBanner } from "@/components/ErrorBanner";
@@ -11,6 +17,49 @@ export default function SitesScreen() {
   const sites = useSites();
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [draggingPin, setDraggingPin] = useState(false);
+  const pins = useListPins("sites");
+  const items = (sites.data ?? []).filter((site) =>
+    site.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+  );
+  const hideAll = !query.trim() && items.length > 0 && pins.all.collapsed;
+  const byId = new Map(items.map((site) => [site.id, site]));
+  const pinned = pins.ids.flatMap((id) => byId.get(id) ?? []);
+  const open = (item: MobileSite) => {
+    setError(null);
+    void sites.open(item).catch(() => setError("站点暂时无法打开，请稍后重试"));
+  };
+  const siteMenu = (item: MobileSite) => (
+    <NativeMenu
+      label={item.title + "，更多操作"}
+      iconOnly
+      items={[
+        {
+          id: "pin",
+          title: pins.ids.includes(item.id) ? "取消置顶" : "置顶",
+          onPress: () => {
+            try {
+              pins.toggle(item.id);
+            } catch {
+              setError("未能保存置顶设置，请重试");
+            }
+          },
+        },
+        ...(item.url
+          ? [
+              {
+                id: "published",
+                title: "打开发布版",
+                onPress: () =>
+                  void sites
+                    .published(item)
+                    ?.catch(() => setError("发布版暂时无法打开")),
+              },
+            ]
+          : []),
+      ]}
+    />
+  );
   return (
     <>
       <Stack.Screen
@@ -37,16 +86,13 @@ export default function SitesScreen() {
       />
       <FlatList
         style={{ flex: 1, backgroundColor: tokens.bg }}
-        data={(sites.data ?? []).filter((s) =>
-          s.title.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
-        )}
-        numColumns={3}
+        scrollEnabled={!draggingPin}
+        data={hideAll ? [] : items}
         keyExtractor={(s) => s.id}
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ padding: 20, gap: 24 }}
-        columnWrapperStyle={{ gap: 12 }}
+        contentContainerStyle={{ padding: 20, paddingBottom: 48 }}
         ListHeaderComponent={
-          <View style={{ gap: 12 }}>
+          <View style={{ gap: 12, marginBottom: 12 }}>
             <Text
               style={{ color: tokens.fgSoft, fontSize: 15, lineHeight: 22 }}
             >
@@ -56,57 +102,81 @@ export default function SitesScreen() {
               <ErrorBanner message="站点列表加载失败" onRetry={sites.refetch} />
             ) : null}
             {error ? <ErrorBanner message={error} /> : null}
+            {!!pinned.length && (
+              <>
+                <ListDisclosure label="已置顶"
+                  collapsed={pins.collapsed}
+                  toggleCollapsed={pins.toggleCollapsed}
+                  count={pinned.length}
+                />
+                {!pins.collapsed && (
+                  <DraggablePins grid items={pinned} idOf={s => s.id} titleOf={s => s.title}
+                    move={pins.move} onDragging={setDraggingPin} renderItem={site => (
+                      <View
+                        key={site.id}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "flex-start",
+                        }}
+                      >
+                        <SiteShortcut
+                          title={site.title}
+                          iconUri={site.iconUri}
+                          onPress={() => open(site)}
+                        />
+                        {siteMenu(site)}
+                      </View>
+                    )} />
+                )}
+              </>
+            )}
+            {!query.trim() && items.length > 0 && <ListDisclosure label="全部站点"
+              collapsed={pins.all.collapsed} toggleCollapsed={pins.all.toggle} />}
           </View>
         }
         renderItem={({ item }) => (
           <View
             style={{
-              flex: 1,
-              maxWidth: "33.33%",
+              flexDirection: "row",
               alignItems: "center",
-              gap: 4,
+              gap: 12,
+              borderTopWidth: 1,
+              borderColor: tokens.line,
             }}
           >
-            <SiteShortcut
-              title={item.title}
-              iconUri={item.iconUri}
-              onPress={() => {
-                setError(null);
-                void sites
-                  .open(item)
-                  .catch(() => setError("站点暂时无法打开，请稍后重试"));
-              }}
-            />
-            <Text
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => open(item)}
               style={{
-                color: tokens.fgSoft,
-                fontSize: 12,
-                textAlign: "center",
+                flex: 1,
+                minHeight: 64,
+                flexDirection: "row",
+                gap: 12,
+                alignItems: "center",
               }}
             >
-              {!item.hasEntry
-                ? "入口文件尚未同步"
-                : sites.missing(item.id).length
-                  ? "正在准备资源"
-                  : "可离线使用"}
-            </Text>
-            {item.url && (
-              <Text
-                accessibilityRole="link"
-                style={{ color: tokens.fgSoft }}
-                onPress={() =>
-                  void sites
-                    .published(item)
-                    ?.catch(() => setError("发布版暂时无法打开"))
-                }
-              >
-                打开发布版
-              </Text>
-            )}
+              <BrowseIcon kind="site" />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text
+                  numberOfLines={2}
+                  style={{ color: tokens.fg, fontSize: 16, fontWeight: "500" }}
+                >
+                  {item.title}
+                </Text>
+                <Text style={{ color: tokens.fgSoft, fontSize: 13 }}>
+                  {!item.hasEntry
+                    ? "入口文件尚未同步"
+                    : sites.missing(item.id).length
+                      ? "正在准备资源"
+                      : "可离线使用"}
+                </Text>
+              </View>
+            </Pressable>
+            {siteMenu(item)}
           </View>
         )}
         ListEmptyComponent={
-          sites.loading ? (
+          hideAll ? undefined : sites.loading ? (
             <EmptyState title="正在读取站点…" />
           ) : !sites.error ? (
             <EmptyState

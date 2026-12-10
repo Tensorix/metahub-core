@@ -21,6 +21,8 @@ import {
   channelHostingLabel,
 } from "./site-status.ts";
 import { openShareModal, SHARES_CHANGED } from "./share-modal.tsx";
+import { useSidebarPins } from "./sidebar-pins.ts";
+import { PinnedList, PinnedSite } from "./pinned-list.tsx";
 import { Icon } from "./icons.tsx";
 import { useSkeletonRows, SkelLines } from "./skeleton.tsx";
 import type { Navigate } from "./view.ts";
@@ -245,6 +247,7 @@ export function openSiteMenu(
   e: MouseEvent,
   s: Site,
   opts?: {
+    pinAction?: { pinned: boolean; toggle: () => void };
     onOpenConfig?: () => void;
     /** Called with the new slug after a successful rename (fix stale routes). */
     onRenamed?: (newName: string) => void;
@@ -262,6 +265,8 @@ export function openSiteMenu(
   };
   openMenu(e, (close) => (
     <>
+      {opts?.pinAction && <MenuItem icon="pin" label={opts.pinAction.pinned ? t("取消置顶") : t("置顶")}
+        onClick={() => { close(); opts.pinAction!.toggle(); }} />}
       {opts?.onOpenConfig && (
         <MenuItem
           icon="settings"
@@ -351,6 +356,7 @@ export function openSiteMenu(
 }
 
 export function SitesView({ navigate }: { navigate: Navigate }) {
+  const pins = useSidebarPins("sites");
   const [sites, setSites] = useState<Site[] | null>(null);
   const [drag, setDrag] = useState(false);
   const [upload, setUpload] = useState<{ done: number; total: number } | null>(null);
@@ -371,6 +377,7 @@ export function SitesView({ navigate }: { navigate: Navigate }) {
   const cardMenu = (e: MouseEvent, s: Site) => {
     e.stopPropagation();
     openSiteMenu(e, s, {
+      pinAction: { pinned: pins.ids.includes(s.id), toggle: () => pins.toggle(s.id) },
       onOpenConfig: () => navigate({ kind: "site", name: s.name, tab: "config" }),
     });
   };
@@ -495,6 +502,9 @@ export function SitesView({ navigate }: { navigate: Navigate }) {
         </div>
       ) : (
         <>
+          <PinnedList kind="sites" source={sites} pins={pins} renderItem={s =>
+            <PinnedSite key={s.id} site={s} onOpen={() => navigate({ kind: "site", name: s.name })} onMenu={cardMenu} />} />
+          {!pins.all.collapsed && <>
           <div class="sites-grid">
             {sites.map((s, i) => (
               (() => {
@@ -635,6 +645,7 @@ export function SitesView({ navigate }: { navigate: Navigate }) {
             <span>{t("共 {n} 个站点", { n: sites.length })}</span>
             <span>{t("{n} 个文件", { n: sites.reduce((n, s) => n + s.file_count, 0) })}</span>
           </div>
+          </>}
         </>
       )}
 

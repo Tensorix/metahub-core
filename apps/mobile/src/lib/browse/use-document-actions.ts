@@ -14,9 +14,10 @@ import {
   documentMenuItems,
   readDocumentMenu,
   type DocumentMenuAction,
+  type DocumentMenuItem,
 } from "./document-menu";
 
-export function useDocumentActions(kind: LibraryKind = "documents") {
+export function useDocumentActions(kind: LibraryKind = "documents", pins?: { ids: string[]; toggle(id: string): void }) {
   const session = useSession();
   const router = useRouter();
   const busy = useRef(false);
@@ -94,6 +95,7 @@ export function useDocumentActions(kind: LibraryKind = "documents") {
       }
       void run(async () => {
         requireDocument(id);
+        if (action === "pin") { pins?.toggle(id); return; }
         if (database && !["copy-id", "rename"].includes(action)) return;
         if (action === "copy-id") {
           await Clipboard.setStringAsync(id);
@@ -122,11 +124,25 @@ export function useDocumentActions(kind: LibraryKind = "documents") {
       kind,
       read,
       perform,
+      add(id: string) {
+        if (!database) return perform(id, "child");
+        void run(async () => {
+          requireDocument(id);
+          const record = await session.client.createRecord(id, {});
+          if (session.isCurrent()) router.push(`/record/${record.id}`);
+        });
+      },
       deleteDirect,
       removeRecent,
-      menuItems: (hasParent: boolean) =>
-        database ? databaseMenuItems() : documentMenuItems(hasParent),
+      menuItems: (hasParent: boolean, id: string): DocumentMenuItem[] => {
+        const items = database ? databaseMenuItems() : documentMenuItems(hasParent);
+        if (pins) {
+          const pinned = pins.ids.includes(id);
+          items.unshift({ id: "pin", title: pinned ? "取消置顶" : "置顶", symbol: pinned ? "pin.slash" : "pin" });
+        }
+        return items;
+      },
     };
-  }, [session, router, kind]);
+  }, [session, router, kind, pins]);
 }
 export type DocumentActions = ReturnType<typeof useDocumentActions>;

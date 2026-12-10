@@ -6,6 +6,7 @@ import { useTheme } from "@/lib/theme";
 import { useDocumentMenu } from "./use-document-menu";
 
 const actionIcons = {
+  pin: require("./assets/menu-pin.xml"),
   child: require("./assets/add.xml"),
   "copy-id": require("./assets/menu-copy-id.xml"),
   rename: require("./assets/menu-rename.xml"),
