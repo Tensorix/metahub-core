@@ -17,6 +17,38 @@ function textBox(rect: Rect): Rect {
   return rect.right > rect.left ? rect : { ...caretBox(rect), right: rect.left + 3 };
 }
 
+// Selection backgrounds follow the visual line box, including its leading.
+// DOM Range still supplies the exact horizontal extents (including bidi runs).
+function lineBoxes(rects: Rect[], host: HTMLElement, bounds: DOMRect, scaleY = 1): Rect[] {
+  if (!rects.length) return rects;
+  const style = getComputedStyle(host);
+  const height = parseFloat(style.lineHeight) * scaleY;
+  if (!(height > 0) || style.writingMode !== "horizontal-tb") return rects;
+  const insetTop = (parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop)) * scaleY;
+  let origin = bounds.top + insetTop;
+  let step = height;
+  if (host instanceof HTMLInputElement) {
+    const insetBottom = (parseFloat(style.borderBottomWidth) + parseFloat(style.paddingBottom)) * scaleY;
+    origin += (bounds.height - insetTop - insetBottom - height) / 2;
+  } else {
+    origin -= host.scrollTop * scaleY;
+    // Use the actual laid-out pitch for long soft-wrapped lines. CSS line
+    // heights can differ from the browser's fractional layout units.
+    if (host.matches(".cm-line, .code-hl-line")) {
+      const insetBottom = (parseFloat(style.borderBottomWidth) + parseFloat(style.paddingBottom)) * scaleY;
+      const contentHeight = bounds.height - insetTop - insetBottom;
+      const count = Math.max(1, Math.round(contentHeight / height));
+      if (Math.abs(contentHeight / count - height) < 1) step = contentHeight / count;
+    }
+  }
+  return rects.map(rect => {
+    const center = (rect.top + rect.bottom) / 2;
+    const row = host instanceof HTMLInputElement ? 0 : Math.floor((center - origin) / step);
+    const top = origin + row * step;
+    return { left: rect.left, right: rect.right, top, bottom: top + step };
+  });
+}
+
 function measureCM(view: EditorView, clip: Rect): MeasuredSelection | null {
   const sel = view.state.selection.main;
   if (view.composing || view.state.selection.ranges.length !== 1) return null;
@@ -42,18 +74,18 @@ function measureCM(view: EditorView, clip: Rect): MeasuredSelection | null {
       const end = view.domAtPos(sel.to, -1);
       range.setEnd(end.node, end.offset);
     }
-    const boxes = rangeBoxes(range);
-    rects.push(...boxes.map(textBox));
+    const boxes = rangeBoxes(range).map(textBox);
     if (sel.to > to) {
       const edge = view.coordsAtPos(to, -1);
-      if (edge) rects.push(textBox(edge));
+      if (edge) boxes.push(textBox(edge));
     }
     // Replaced list markers include a margin between the marker and the text.
     for (const marker of line.querySelectorAll(".cm-mk-sel")) {
       const r = marker.getBoundingClientRect();
-      rects.push({ left: r.left, right: r.right + parseFloat(getComputedStyle(marker).marginRight || "0"),
+      boxes.push({ left: r.left, right: r.right + parseFloat(getComputedStyle(marker).marginRight || "0"),
         top: r.top, bottom: r.bottom });
     }
+    rects.push(...lineBoxes(boxes, line, bounds, view.scaleY));
   }
   return { caret: false, rects };
 }
@@ -90,7 +122,7 @@ function measureCode(field: HTMLTextAreaElement, start: number, end: number, cli
     range.setStart(...codePointAt(line, Math.max(0, start - from)));
     range.setEnd(...codePointAt(line, Math.min(length, end - from)));
     const boxes = rangeBoxes(range);
-    if (boxes.length) rects.push(...boxes.map(start === end ? caretBox : textBox));
+    if (boxes.length) rects.push(...(start === end ? boxes.map(caretBox) : lineBoxes(boxes.map(textBox), line, bounds)));
     else if (!length) rects.push({ left: bounds.left, right: bounds.left + (start === end ? 1.5 : 3),
       top: bounds.top, bottom: bounds.bottom });
     if (start === end) break;
@@ -170,7 +202,11 @@ export function measureSelection(host: HTMLElement, mirror: ReturnType<typeof fi
     if (field.createValueRange && !host.matches(".code-input")) {
       try {
         const boxes = rangeBoxes(field.createValueRange(start, end));
-        if (boxes.length) return { caret: start === end, rects: boxes.map(start === end ? caretBox : textBox) };
+        if (boxes.length) {
+          const bounds = host.getBoundingClientRect();
+          return { caret: start === end, rects: start === end ? boxes.map(caretBox)
+            : lineBoxes(boxes.map(textBox), host, bounds, bounds.height / host.offsetHeight) };
+        }
       } catch (error) {
         // Some engines expose the method on inputs but restrict field types.
         if (!(error instanceof DOMException)) throw error;
@@ -178,7 +214,11 @@ export function measureSelection(host: HTMLElement, mirror: ReturnType<typeof fi
     }
     const rects = host instanceof HTMLTextAreaElement && host.matches(".code-input")
       ? measureCode(host, start, end, clip) : null;
-    return { caret: start === end, rects: rects ?? mirror.measure(host, start, end, clip) };
+    if (rects) return { caret: start === end, rects };
+    const boxes = mirror.measure(host, start, end, clip);
+    const bounds = host.getBoundingClientRect();
+    return { caret: start === end, rects: start === end ? boxes
+      : lineBoxes(boxes, host, bounds, bounds.height / host.offsetHeight) };
   }
   if (host.matches(".cm-content")) {
     const view = EditorView.findFromDOM(host);
@@ -188,5 +228,7 @@ export function measureSelection(host: HTMLElement, mirror: ReturnType<typeof fi
   if (selection?.rangeCount !== 1) return null;
   const range = selection.getRangeAt(0);
   if (!host.contains(range.commonAncestorContainer)) return null;
-  return { caret: range.collapsed, rects: rangeBoxes(range).map(range.collapsed ? caretBox : textBox) };
+  const boxes = rangeBoxes(range);
+  return { caret: range.collapsed, rects: range.collapsed ? boxes.map(caretBox)
+    : lineBoxes(boxes.map(textBox), host, host.getBoundingClientRect()) };
 }

@@ -21,15 +21,20 @@ function roundedPolygon(points: Point[]): string {
 function outline(rows: Rect[]): string {
   const first = rows[0]!, last = rows.at(-1)!;
   const points: Point[] = [[first.left, first.top], [first.right, first.top]];
-  const joins = rows.slice(1).map((row, i) => (rows[i]!.bottom + row.top) / 2);
-  for (let i = 0; i < joins.length; i++) {
-    const a = rows[i]!, b = rows[i + 1]!;
-    if (a.right !== b.right) points.push([a.right, joins[i]!], [b.right, joins[i]!]);
+  // Bridge the overlap across paragraph spacing. The exposed edge belongs
+  // to its own row even when the neighboring selection grows or shrinks.
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i - 1]!, b = rows[i]!;
+    if (a.right === b.right) continue;
+    const y = a.right > b.right ? a.bottom : b.top;
+    points.push([a.right, y], [b.right, y]);
   }
   points.push([last.right, last.bottom], [last.left, last.bottom]);
-  for (let i = joins.length - 1; i >= 0; i--) {
-    const a = rows[i]!, b = rows[i + 1]!;
-    if (a.left !== b.left) points.push([b.left, joins[i]!], [a.left, joins[i]!]);
+  for (let i = rows.length - 1; i > 0; i--) {
+    const a = rows[i - 1]!, b = rows[i]!;
+    if (a.left === b.left) continue;
+    const y = a.left < b.left ? a.bottom : b.top;
+    points.push([b.left, y], [a.left, y]);
   }
   return roundedPolygon(points);
 }

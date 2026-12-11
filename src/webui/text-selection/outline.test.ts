@@ -7,12 +7,12 @@ test("narrow selections clamp the radius to half a character", () => {
   expect(selectionOutline([rect(0, 0, 2, 16)])).toBe("M0 1Q0 0 1 0L1 0Q2 0 2 1L2 15Q2 16 1 16L1 16Q0 16 0 15Z");
 });
 
-test("adjoining offset rows form a single contour with rounded inside corners", () => {
+test("joining offset rows leaves the exposed edges at their original heights", () => {
   const path = selectionOutline([rect(10, 0, 100, 14), rect(0, 18, 80, 32)]);
   expect(path.match(/M/g)).toHaveLength(1);
   expect(path.match(/Q/g)).toHaveLength(8);
-  expect(path).toContain("Q80 16 80 19");
-  expect(path).toContain("Q10 16 10 13");
+  expect(path).toContain("Q80 14 80 17");
+  expect(path).toContain("Q10 18 10 15");
 });
 
 test("overlapping inline fragments and aligned rows have no interior edges", () => {
