@@ -3,8 +3,8 @@
 // rendered, highlighted component even while being edited. Editing uses the
 // classic transparent-textarea-over-hljs-mirror technique (CodeEditorBody); the
 // language picker and copy button live in the absolutely-positioned bottom-right
-// tools pill (hover-revealed; hidden while editing or block-selected so it never
-// covers the editing area), so the block's height never changes and the widget
+// tools pill (mouse hover, keyboard focus, or touch long press),
+// so the block's height never changes and the widget
 // never degrades to raw source text.
 import { t } from "../i18n/t.ts";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -287,13 +287,69 @@ export function CopyCodeButton({ getCode }: { getCode: () => string }) {
   </button>;
 }
 
-/**
- * The always-editable code block widget: CodeEditorBody plus the language
- * picker + copy button in the bottom-right tools pill. The pill is an absolute
- * overlay revealed on hover only while the island is neither focused nor
- * block-selected (it would cover the editing area otherwise), so showing it
- * never changes the block's height (no layout shift when clicking into the code).
- */
+function useCodeTools() {
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const [touchOpen, setTouchOpen] = useState(false);
+  const [mouseOver, setMouseOver] = useState(false);
+  const press = useRef<{ id: number; x: number; y: number } | null>(null);
+  const holdTimer = useRef<ReturnType<typeof setTimeout>>();
+  const hideTimer = useRef<ReturnType<typeof setTimeout>>();
+
+  const cancelPress = () => {
+    clearTimeout(holdTimer.current);
+    press.current = null;
+  };
+  const hideLater = () => {
+    clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setTouchOpen(false), 4000);
+  };
+  useEffect(() => () => {
+    cancelPress();
+    clearTimeout(hideTimer.current);
+  }, []);
+  useEffect(() => {
+    if (!touchOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (toolsRef.current?.contains(e.target as Node)) hideLater();
+      else setTouchOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [touchOpen]);
+
+  return {
+    toolsRef,
+    touchOpen,
+    mouseOver,
+    handlers: {
+      onPointerEnter: (e: PointerEvent) => setMouseOver(e.pointerType === "mouse"),
+      onPointerLeave: () => setMouseOver(false),
+      onPointerDown: (e: PointerEvent) => {
+        cancelPress();
+        if (e.pointerType !== "touch") return;
+        setMouseOver(false);
+        if (!e.isPrimary || toolsRef.current?.contains(e.target as Node)) return;
+        press.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        holdTimer.current = setTimeout(() => {
+          setTouchOpen(true);
+          hideLater();
+        }, 450);
+      },
+      onPointerMove: (e: PointerEvent) => {
+        if (e.pointerType === "mouse") setMouseOver(true);
+        const start = press.current;
+        if (start?.id === e.pointerId && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) cancelPress();
+      },
+      onPointerUp: cancelPress,
+      onPointerCancel: cancelPress,
+      onContextMenu: (e: MouseEvent) => {
+        if (press.current) e.preventDefault();
+      },
+    },
+  };
+}
+
+/** Always-editable code widget with a transient bottom-right tools pill. */
 export function CodeIsland({
   code, lang, selected, onInput, onLang, onKeyDown, taRef,
   onCompositionStart, onCompositionEnd,
@@ -319,6 +375,7 @@ export function CodeIsland({
   };
 
   const langVal = lang ?? "";
+  const tools = useCodeTools();
 
   // 格式化 button state: transient ok/err flashes mirror the copy button.
   const [fmtState, setFmtState] = useState<"idle" | "busy" | "ok" | "err">("idle");
@@ -366,7 +423,9 @@ export function CodeIsland({
   };
 
   return (
-    <div class={"codeblock" + (selected ? " ci-selected" : "")}>
+    <div class={"codeblock" + (selected ? " ci-selected" : "")}
+      data-mouse-over={tools.mouseOver || undefined} data-touch-open={tools.touchOpen || undefined}
+      {...tools.handlers}>
       <CodeEditorBody
         code={code}
         lang={langVal || undefined}
@@ -376,7 +435,7 @@ export function CodeIsland({
         onCompositionStart={onCompositionStart}
         onCompositionEnd={onCompositionEnd}
       />
-      <div class="code-tools">
+      <div class="code-tools" ref={tools.toolsRef}>
         <CodeLanguagePicker lang={langVal} onLang={onLang} />
         <button
           class={"code-wrap-btn" + (wrap ? " on" : "")}

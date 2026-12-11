@@ -787,16 +787,15 @@
   /* code block: transparent textarea over a highlight.js mirror */
   .codeblock { position:relative; --code-fs:12.5px; --code-lh:1.55; --code-pad:8px; margin:2px 0;
     background:var(--code-bg); border:1px solid var(--line); border-radius:8px; overflow:hidden; box-shadow:var(--shadow-sm); }
-  /* lang + copy float bottom-right, revealed on hover */
+  /* Keep the controls in the tab order while the overlay is hidden. */
   .code-tools { position:absolute; right:6px; bottom:6px; z-index:2; display:flex; align-items:center; gap:1px;
     padding:2px; border-radius:7px; border:1px solid var(--line); box-shadow:var(--shadow-sm);
     background:color-mix(in srgb,var(--code-bg) 82%,transparent); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
     opacity:0; transform:translateY(3px); pointer-events:none; transition:opacity .12s,transform .12s; }
-  .codeblock:hover .code-tools, .code-tools:focus-within { opacity:1; transform:none; pointer-events:auto; }
-  /* hidden while editing (textarea focused) or whole-block selected — the pill would cover the
-     bottom-right of the editing area; keep it if focus is on the pill itself (lang dropdown open) */
-  .cm-void-code:focus-within .code-tools:not(:focus-within),
-  .codeblock.ci-selected .code-tools:not(:focus-within) { opacity:0; transform:translateY(3px); pointer-events:none; }
+  .codeblock[data-mouse-over]:not(:focus-within):not(.ci-selected) .code-tools,
+  .codeblock[data-mouse-over] .code-tools:focus-within,
+  .codeblock[data-touch-open] .code-tools,
+  .code-tools:has(:focus-visible) { opacity:1; transform:none; pointer-events:auto; }
   .code-lang { position:relative; display:inline-flex; align-items:center; }
   .code-lang select { appearance:none; -webkit-appearance:none; border:0; outline:none; background:none; cursor:pointer;
     font-family:var(--mono); font-size:10.5px; font-weight:500; color:var(--fg-soft); padding:3px 17px 3px 7px; border-radius:5px; }
@@ -2865,7 +2864,6 @@
      unreachable, so pin them visible. Width-independent on purpose — this is
      the tablet's lifeline too. Desktops with a mouse are untouched. */
   @media (hover: none) {
-    .code-tools { opacity:1; transform:none; pointer-events:auto; }
     .rowactions { opacity:1; pointer-events:auto; }
     .kcard-actions { opacity:1; pointer-events:auto; }
     .cal-add, .filerow .facts,
