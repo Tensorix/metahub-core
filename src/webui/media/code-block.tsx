@@ -143,8 +143,13 @@ export function CodeEditorBody({
   const paintHighlight = (value: string) => {
     if (!hlRef.current) return;
     const lines = highlightCodeLines(value, lang);
+    let offset = 0;
     hlRef.current.innerHTML = lines
-      .map((h) => `<div class="code-hl-line">${h}</div>`)
+      .map((h) => {
+        const from = offset;
+        offset = value.indexOf("\n", from) + 1;
+        return `<div class="code-hl-line" data-from="${from}">${h}</div>`;
+      })
       .join("");
     if (lines.length !== prevLineCount.current) {
       prevLineCount.current = lines.length;

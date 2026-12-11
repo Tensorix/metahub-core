@@ -6,11 +6,14 @@
 // server-dependent features (导入到 MetaHub, [[doclink]] titles, 格式化) attach
 // lazily via setApiBase once the sidecar reports healthy over the preload
 // bridge, and degrade gracefully until then.
+import { installSelectionPaint } from "../text-selection/paint";
 import { render } from "preact";
 import { setApiBase } from "../api.ts";
 import { allDocTitles } from "../doc-titles.ts";
 import { FileEditorWindow } from "./file-editor.tsx";
 
+
+installSelectionPaint();
 document.body.classList.add("desktop", "file-window");
 if (window.metahubDesktop?.platform === "darwin") document.body.classList.add("desktop-mac");
 

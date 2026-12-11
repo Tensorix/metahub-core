@@ -2,10 +2,8 @@
 //
 // Puts the derived-model field, the cursor-aware decoration plugins, and the
 // structure keymap behind a Compartment so "source mode" can drop them (leaving a
-// plain Markdown text editor) without rebuilding the view. Native selection/caret
-// (no drawSelection): they follow color-scheme automatically in dark mode and add
-// no compositing layers; runtime-verified that the native caret stays visible on
-// decorated lines (list markers, headings, lines adjacent to void widgets).
+// plain Markdown text editor) without rebuilding the view. The Web UI paints
+// rounded selections over the native editing surface when geometry is available.
 // history() gives native undo/redo (all structure ops are ordinary text
 // transactions, so it covers everything the old custom Snap did).
 

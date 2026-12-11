@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import { installSelectionPaint } from "./text-selection/paint";
 import { dataVersionRange } from "../core/sync/data-version.ts";
 import { UpgradePrompt, UpgradeWarning } from "./settings/upgrade-prompt.tsx";
 import { render } from "preact";
@@ -1148,6 +1149,8 @@ if (typeof window !== "undefined" && window.metahubDesktop) {
 // preload bridge), so a browser hitting `/#quick` just gets the full app.
 // The desktop image-preview window loads this same bundle at `…/#preview?…`. It's
 // a standalone full-window viewer — never boot the sidebar/replica app there.
+installSelectionPaint();
+
 if (window.metahubDesktop?.documents?.initialId) {
   document.body.classList.add("document-window-shell");
   render(<DocumentWindow id={window.metahubDesktop.documents.initialId} />, document.getElementById("app")!);
