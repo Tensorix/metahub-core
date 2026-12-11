@@ -7,18 +7,6 @@ import { openMenu } from "./ui.tsx";
 import { timeAgo } from "./date.ts";
 import { t } from "./i18n/t.ts";
 
-const statusText = (key: string) => ({
-  "状态暂不可用": t("状态暂不可用"),
-  "同步暂不可用": t("同步暂不可用"),
-  "部分连接不可用": t("部分连接不可用"),
-  "等待同步": t("等待同步"),
-  "可继续使用本地内容": t("可继续使用本地内容"),
-  "重试同步": t("重试同步"),
-  "同步暂未完成": t("同步暂未完成"),
-  "等待确认": t("等待确认"),
-  "重试未完成，请稍后再试": t("重试未完成，请稍后再试"),
-}[key] ?? t(key));
-
 let snapshot: DataMap | null = null;
 let unavailable = false;
 let access: WorkspaceAccess[] = [];
@@ -47,7 +35,7 @@ function useStatus() {
   }, []);
   return { snapshot, unavailable };
 }
-export function syncStatusLabel(map: DataMap | null, unavailable: boolean): string {
+export function syncStatusLabel(map: DataMap | null, unavailable: boolean) {
   if (unavailable) return "状态暂不可用";
   if (!map) return "正在读取状态…";
   const peers = map.places.filter(p => p.url && p.freshness !== "disabled");
@@ -56,6 +44,14 @@ export function syncStatusLabel(map: DataMap | null, unavailable: boolean): stri
   if (map.state.state === "unsynced_changes" || map.state.state === "pending_blobs") return "等待同步";
   return "";
 }
+const summaryText = {
+  "状态暂不可用": () => t("状态暂不可用"),
+  "正在读取状态…": () => t("正在读取状态…"),
+  "同步暂不可用": () => t("同步暂不可用"),
+  "部分连接不可用": () => t("部分连接不可用"),
+  "等待同步": () => t("等待同步"),
+} satisfies Record<Exclude<ReturnType<typeof syncStatusLabel>, "">, () => string>;
+
 async function retry(url: string) {
   if (busy.has(url)) return;
   busy.add(url); failures.delete(url); emit();
@@ -98,11 +94,11 @@ function StatusPanel({ close }: { close: () => void }) {
         <strong>{t("同步状态")}</strong>
         <span class={`desktop-sync-badge${hasWarning ? " is-warning" : allCurrent ? " is-current" : ""}`}>
           <span class="desktop-sync-dot" aria-hidden="true" />
-          {statusText(summary || (allCurrent ? "当前版本已确认" : "等待确认"))}
+          {summary ? summaryText[summary]() : allCurrent ? t("当前版本已确认") : t("等待确认")}
         </span>
       </div>
       <p class={unavailable ? "is-warning" : undefined} role="status">
-        {statusText(unavailable ? "状态暂不可用" : "可继续使用本地内容")}
+        {unavailable ? t("状态暂不可用") : t("可继续使用本地内容")}
       </p>
     </header>
     <div class="desktop-sync-sep" />
@@ -116,15 +112,15 @@ function StatusPanel({ close }: { close: () => void }) {
         const isCurrent = p.freshness === "current" && !failed;
         const hasDetails = Boolean(p.error || failed);
         const expanded = hasDetails && openDetail === url;
-        const statusKey = failed
-          ? "重试未完成，请稍后再试"
+        const status = failed
+          ? t("重试未完成，请稍后再试")
           : p.freshness === "error"
-            ? "同步暂未完成"
+            ? t("同步暂未完成")
             : p.freshness === "behind"
-              ? "等待同步"
+              ? t("等待同步")
               : p.freshness === "current"
-                ? "当前版本已确认"
-                : "等待确认";
+                ? t("当前版本已确认")
+                : t("等待确认");
         return <div class={`desktop-sync-row${isWarning ? " is-warning" : isCurrent ? " is-current" : ""}${expanded ? " is-expanded" : ""}`} key={url}>
           <span class="desktop-sync-place-icon" aria-hidden="true"><Icon name={p.kind === "bucket" ? "bucket" : "server"} cls="ico sm" /></span>
           <div class="desktop-sync-place-body">
@@ -138,7 +134,7 @@ function StatusPanel({ close }: { close: () => void }) {
                   onClick={e => { e.stopPropagation(); void retry(url); }}
                 >
                   {isBusy && <span class="sync-ring" aria-hidden="true" />}
-                  <span>{statusText(isBusy ? "同步中" : p.freshness === "error" || failed ? "重试同步" : "立即同步")}</span>
+                  <span>{isBusy ? t("同步中") : p.freshness === "error" || failed ? t("重试同步") : t("立即同步")}</span>
                 </button>
               ) : (
                 <span class="desktop-sync-ok-mark" aria-hidden="true"><Icon name="check" cls="ico" /></span>
@@ -146,7 +142,7 @@ function StatusPanel({ close }: { close: () => void }) {
             </div>
             <div class="desktop-sync-status-line">
               <span class="desktop-sync-dot" aria-hidden="true" />
-              <span class="desktop-sync-place-status" role="status">{statusText(statusKey)}</span>
+              <span class="desktop-sync-place-status" role="status">{status}</span>
             </div>
             <div class="desktop-sync-foot-line">
               <small>{p.syncedAt ? t("上次同步成功") + " · " + timeAgo(p.syncedAt) : t("尚未完成首次同步")}</small>
@@ -184,12 +180,12 @@ export function DesktopSyncIndicator({ variant }: { variant: string }) {
   const isSyncing = busy.size > 0;
   const raw = syncStatusLabel(snapshot, unavailable);
   const loading = !snapshot && !unavailable;
-  const label = isSyncing ? "同步中" : raw;
+  const label = isSyncing ? t("同步中") : raw ? summaryText[raw]() : t("同步状态");
   const attention = Boolean(raw) && !loading && !isSyncing;
   const shownLabel = isSyncing || attention ? label : "";
-  return <button type="button" class={`sync-ind sync-ind-${variant}${attention ? " desktop-sync-attention" : ""}`} aria-label={statusText(label || "同步状态")} title={statusText(label || "同步状态")}
+  return <button type="button" class={`sync-ind sync-ind-${variant}${attention ? " desktop-sync-attention" : ""}`} aria-label={label} title={label}
     onClick={e => { void refresh(); openMenu(e.currentTarget, close => <StatusPanel close={close} />, { label: t("同步状态"), placement: variant === "footer" ? "above" : undefined }); }}>
     {isSyncing || loading ? <span class="sync-ring" aria-hidden="true" /> : <Icon name={raw === "等待同步" ? "cloudUp" : attention ? "cloudOff" : "cloudCheck"} cls="ico sm" />}
-    {shownLabel && <span>{statusText(shownLabel)}</span>}
+    {shownLabel && <span>{shownLabel}</span>}
   </button>;
 }

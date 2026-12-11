@@ -100,6 +100,28 @@ test("database continuation uses stable IDs, queries only the chosen segment and
   db.close();
 });
 
+test("all databases page newest first across tied and missing timestamps", () => {
+  const db = new Database(":memory:");
+  try {
+    db.exec("CREATE TABLE databases(id TEXT PRIMARY KEY,name TEXT,created_hlc TEXT,__deleted INTEGER)");
+    const insert = db.query("INSERT INTO databases VALUES (?, '', ?, 0)");
+    const ids = Array.from({ length: 125 }, (_, i) => String(i).padStart(3, "0"));
+    // IDs run opposite to creation order. Both page boundaries split a tie.
+    for (const id of ids) insert.run(id, +id < 65 ? "2" : +id < 80 ? "1" : null);
+    const tree = new LibraryTree(db, "databases", "");
+    while (tree.rows().some(row => row.more)) tree.load(null);
+    const expected = [...ids.slice(0, 65).reverse(), ...ids.slice(65, 80).reverse(), ...ids.slice(80).reverse()];
+    expect(tree.rows().map(row => row.key)).toEqual(expected);
+    insert.run("new", "3");
+    db.query("UPDATE databases SET name='renamed' WHERE id='124'").run();
+    tree.refresh();
+    expect(tree.rows().map(row => row.key)).toEqual(["new", ...expected]);
+    expect(pinnedLibraryRows(db, "databases", ["124", "001"]).map(row => row.key)).toEqual(["124", "001"]);
+  } finally {
+    db.close();
+  }
+});
+
 test("failed refresh preserves readable rows and promotes children of a deleted parent", () => {
   const db = new Database(":memory:");
   db.exec(

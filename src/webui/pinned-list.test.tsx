@@ -34,7 +34,7 @@ test("pinned shortcuts try available root icons in order and fall back to the in
   }
 });
 
-test("the sidebar and management cards show the same favicon and recover to a globe", async () => {
+test("site lists show newest first, preserve pin order and share favicon fallback", async () => {
   const { Sidebar } = await import("./sidebar.tsx");
   const { SitesView } = await import("./sites.tsx");
   const host = document.createElement("div");
@@ -43,7 +43,9 @@ test("the sidebar and management cards show the same favicon and recover to a gl
     visibility: "private", spa: 0, public_grants: null, favicon_versions: { "favicon.ico": "1" } };
   const original = { listSites: api.listSites, listShares: api.listShares,
     getSiteHosting: api.getSiteHosting, version: api.version };
-  api.listSites = async () => [site];
+  const older = { ...site, id: "older", name: "older", title: "Older", created_hlc: "1" };
+  api.listSites = async () => [older, { ...site, created_hlc: "2" }];
+  localStorage.setItem("mh.sb.pins.sites", JSON.stringify([older.id, site.id]));
   api.listShares = async () => [];
   api.getSiteHosting = async () => { throw new Error("offline"); };
   api.version = async () => ({ version: "test" });
@@ -55,6 +57,10 @@ test("the sidebar and management cards show the same favicon and recover to a gl
       <SitesView navigate={noop} />
     </>, host); });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    const titles = (selector: string) => Array.from(host.querySelectorAll(selector), el => el.textContent);
+    expect(titles(".sb-pane > .navitem .label")).toEqual(["Demo", "Older"]);
+    expect(titles(".site-card .slug")).toEqual(["demo", "older"]);
+    expect(titles(".sb-pane .sb-shortcut-name")).toEqual(["Older", "Demo"]);
     for (const selector of [".navitem .emoji", ".site-card-head .si"]) {
       const holder = host.querySelector(selector);
       if (!holder) throw new Error(`Missing ${selector} in ${host.textContent}`);
@@ -65,7 +71,35 @@ test("the sidebar and management cards show the same favicon and recover to a gl
       expect(holder.querySelector("svg")).not.toBeNull();
     }
   } finally {
+    localStorage.removeItem("mh.sb.pins.sites");
     render(null, host);
     Object.assign(api, original);
+  }
+});
+
+test("all databases show new entries first and keep the saved pin order", async () => {
+  const { Sidebar } = await import("./sidebar.tsx");
+  const host = document.createElement("div");
+  const noop = () => {};
+  const makeDb = (name: string, time: string) => ({ id: name, name, created_hlc: time, icon: null, meta: null });
+  const dbs = [makeDb("First", "1"), makeDb("Second", "2")];
+  const originalVersion = api.version;
+  api.version = async () => ({ version: "test" });
+  localStorage.setItem("mh.sb.pins.db", JSON.stringify(["First", "Second"]));
+  async function show(databases: typeof dbs) {
+    await act(async () => { render(<Sidebar databases={databases} docs={[]} view={{ kind: "db", id: "First" }}
+      navigate={noop} width={240} collapsed={false} onResize={noop} onExpand={noop}
+      onCollapse={noop} onError={noop} onOpenPalette={noop} />, host); });
+  }
+  const names = (selector: string) => Array.from(host.querySelectorAll(selector), el => el.textContent);
+  try {
+    await show(dbs);
+    await show([...dbs, makeDb("Third", "3")]);
+    expect(names(".sb-pane > .navitem .label")).toEqual(["Third", "Second", "First"]);
+    expect(names(".sb-pins .label")).toEqual(["First", "Second"]);
+  } finally {
+    render(null, host);
+    localStorage.removeItem("mh.sb.pins.db");
+    api.version = originalVersion;
   }
 });

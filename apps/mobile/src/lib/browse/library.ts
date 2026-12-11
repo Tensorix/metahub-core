@@ -40,6 +40,8 @@ export function readLibrary(
 ) {
   const docs = kind === "documents";
   const sort = docs ? "d.order_key" : "d.created_hlc";
+  const newestFirst = !docs && !search;
+  const orderBy = newestFirst ? "coalesce(d.created_hlc,'') DESC,d.id DESC" : `${sort} IS NULL,${sort},d.id`;
   const title = docs ? "d.title" : "d.name";
   const where = ["d.__deleted=0"];
   const args: (string | number)[] = [];
@@ -55,8 +57,13 @@ export function readLibrary(
       "(d.parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM documents p WHERE p.id=d.parent_id AND p.__deleted=0))",
     );
   if (after) {
-    where.push(`((${sort} IS NULL),coalesce(${sort},''),d.id) > (?,?,?)`);
-    args.push(Number(after.sort === null), after.sort ?? "", after.id);
+    if (newestFirst) {
+      where.push("(coalesce(d.created_hlc,''),d.id) < (?,?)");
+    } else {
+      where.push(`((${sort} IS NULL),coalesce(${sort},''),d.id) > (?,?,?)`);
+      args.push(Number(after.sort === null));
+    }
+    args.push(after.sort ?? "", after.id);
   }
   const child =
     docs && !search
@@ -64,7 +71,7 @@ export function readLibrary(
       : "0";
   const items = db
     .query(
-      `SELECT d.id,${title} AS title,${sort} AS sort,${child} AS child,${docs ? "d.parent_id" : "NULL"} AS parent_id FROM ${kind} d WHERE ${where.join(" AND ")} ORDER BY ${sort} IS NULL,${sort},d.id LIMIT 61`,
+      `SELECT d.id,${title} AS title,${sort} AS sort,${child} AS child,${docs ? "d.parent_id" : "NULL"} AS parent_id FROM ${kind} d WHERE ${where.join(" AND ")} ORDER BY ${orderBy} LIMIT 61`,
     )
     .all(...args) as Item[];
   const rows = items.slice(0, batch);

@@ -62,7 +62,7 @@ test("duplicateDocument copies title + blocks into a new doc placed after the so
 
   // Sits immediately after its source among siblings.
   const order = listDocuments(db).map((d) => d.id);
-  expect(order).toEqual([a.id, src.id, dup.id, z.id]);
+  expect(order).toEqual([z.id, src.id, dup.id, a.id]);
 
   // Optional title override.
   const named = duplicateDocument(db, src.id, { title: "Spec 副本" });
@@ -95,11 +95,15 @@ test("listDocuments filters by parent_id", () => {
   const parent = createDocument(db, { title: "Quick Notes" });
   const a = createDocument(db, { title: "Note A", parent_id: parent.id });
   const b = createDocument(db, { title: "Note B", parent_id: parent.id });
-  createDocument(db, { title: "Unrelated" }); // top-level, excluded
+  const other = createDocument(db, { title: "Unrelated" });
 
   const kids = listDocuments(db, { parent_id: parent.id });
-  expect(kids.map((d) => d.id).sort()).toEqual([a.id, b.id].sort());
+  expect(kids.map((d) => d.id)).toEqual([b.id, a.id]);
   expect(kids.every((d) => d.parent_id === parent.id)).toBe(true);
+  moveDocument(db, a.id, b.id, "before");
+  const newest = createDocument(db, { title: "Note C", parent_id: parent.id });
+  expect(listDocuments(db, { parent_id: parent.id }).map(d => d.id)).toEqual([newest.id, a.id, b.id]);
+  expect(listDocuments(db).filter(d => !d.parent_id).map(d => d.id)).toEqual([other.id, parent.id]);
 });
 
 test("single-block edit replaces the block (tombstone + fresh id), neighbours keep identity", () => {
@@ -377,13 +381,20 @@ test("update rejects parent cycles (self and descendant)", () => {
   expect(getDocument(db, b.id)!.parent_id).toBe(a.id);
 });
 
-test("new documents append to the end of their sibling group", () => {
+test("new documents prepend without rewriting manually ordered siblings", () => {
   const db = makeNode("aaaa");
   const a = createDocument(db, { title: "A" });
   const b = createDocument(db, { title: "B" });
   const c = createDocument(db, { title: "C" });
-  expect(listDocuments(db).map((d) => d.title)).toEqual(["A", "B", "C"]);
-  expect([a, b, c].every((d) => getDocument(db, d.id)!.order_key != null)).toBe(true);
+  expect(listDocuments(db).map((d) => d.title)).toEqual(["C", "B", "A"]);
+  moveDocument(db, b.id, c.id, "before");
+  const previous = listDocuments(db);
+  expect(previous.map(d => d.id)).toEqual([b.id, c.id, a.id]);
+  const d = createDocument(db, { title: "D" });
+  const e = createDocument(db, { title: "E" });
+  updateDocument(db, a.id, { title: "Renamed" });
+  expect(listDocuments(db).map(doc => doc.id)).toEqual([e.id, d.id, b.id, c.id, a.id]);
+  expect(listDocuments(db).slice(2).map(doc => doc.order_key)).toEqual(previous.map(doc => doc.order_key));
 });
 
 test("moveDocument reorders siblings (before/after)", () => {
@@ -392,11 +403,29 @@ test("moveDocument reorders siblings (before/after)", () => {
   const b = createDocument(db, { title: "B" });
   const c = createDocument(db, { title: "C" });
 
-  moveDocument(db, c.id, a.id, "before"); // C jumps to the front
-  expect(listDocuments(db).map((d) => d.title)).toEqual(["C", "A", "B"]);
+  moveDocument(db, a.id, c.id, "before");
+  expect(listDocuments(db).map((d) => d.title)).toEqual(["A", "C", "B"]);
 
   moveDocument(db, a.id, b.id, "after"); // A drops to the end
   expect(listDocuments(db).map((d) => d.title)).toEqual(["C", "B", "A"]);
+});
+
+test("offline creates merge newest first above manually ordered siblings", () => {
+  const left = makeNode("aaaa");
+  const right = makeNode("bbbb");
+  const a = createDocument(left, { title: "A" });
+  const b = createDocument(left, { title: "B" });
+  moveDocument(left, a.id, b.id, "before");
+  ingest(right, changesSince(left, ""));
+
+  const x = createDocument(left, { title: "X" });
+  const y = createDocument(right, { title: "Y" });
+  ingest(left, changesSince(right, ""));
+  ingest(right, changesSince(left, ""));
+  const newest = x.created_hlc > y.created_hlc ? [x.id, y.id] : [y.id, x.id];
+  for (const replica of [left, right]) {
+    expect(listDocuments(replica).map(doc => doc.id)).toEqual([...newest, a.id, b.id]);
+  }
 });
 
 test("moveDocument into nests as the last child", () => {

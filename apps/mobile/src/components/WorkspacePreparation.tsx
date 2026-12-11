@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { ActivityIndicator, Alert, ScrollView, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "@/lib/theme";
@@ -25,15 +25,13 @@ export function WorkspacePreparation({ phase, bucket, mode, error, onRetry, onDi
 }) {
   const { tokens } = useTheme();
   const failed = Boolean(error);
-  const retryRef = useRef(onRetry);
-  const dismissRef = useRef(onDismiss);
-  retryRef.current = onRetry;
-  dismissRef.current = onDismiss;
+  const retry = useEffectEvent(() => onRetry?.());
+  const dismiss = useEffectEvent(() => onDismiss?.());
   useEffect(() => {
     if (!error) return;
     Alert.alert(preparationFailureTitle(phase), preparationFailureMessage(error), [
-      { text: "返回工作区", style: "cancel", onPress: () => dismissRef.current?.() },
-      { text: "重试", onPress: () => retryRef.current?.() },
+      { text: "返回工作区", style: "cancel", onPress: () => dismiss() },
+      { text: "重试", onPress: () => retry() },
     ]);
   }, [error, phase]);
   return (

@@ -9,6 +9,7 @@ import {
 } from "../../../../../src/core/sites-core.ts";
 import { listSiteChannelRows } from "../../../../../src/core/site-channel-store.ts";
 import { siteIconPaths } from "../../../../../src/shared/site-icons.ts";
+import { newestFirst } from "../../../../../src/shared/library-order.ts";
 
 const inlineIconLimit = 200_000;
 const iconQuery = `SELECT path, content_type, encoding, content FROM site_files
@@ -66,7 +67,7 @@ export function safeSiteUrl(value: string | null): string | null {
 /** Use explicitly published public channels only; never forward workspace credentials. */
 export function mobileSites(db: DbDriver, serverUrl?: string) {
   const channels = listSiteChannelRows(db);
-  return listSites(db).map((site) => {
+  return newestFirst(listSites(db)).map((site) => {
     const channel = channels.find(
       (c) =>
         c.site_id === site.id &&

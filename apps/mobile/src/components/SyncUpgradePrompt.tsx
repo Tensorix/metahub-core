@@ -68,11 +68,13 @@ export function SyncUpgradePrompt() {
     }
     const kind = access?.kind;
     if (!kind || kind === "ready" || kind === "checking" || kind === "error" || working.current) return;
-    const automatic = kind === "initializing";
-    const title = kind === "rebuild" ? "更新本地副本" : "升级工作区同步";
-    const recoveryKind: PreparationMode = kind === "migration" || kind === "rebuild" ? kind : "initializing";
-    if (automatic) { void runRecovery(true, recoveryKind); return; }
+    if (kind === "initializing") {
+      // Let the progress modal commit first. Cancel a pending start on workspace changes.
+      const start = setTimeout(() => void runRecovery(true, "initializing"), 0);
+      return () => clearTimeout(start);
+    }
     if (kind !== "migration" && kind !== "rebuild") return;
+    const title = kind === "rebuild" ? "更新本地副本" : "升级工作区同步";
     const key = session.workspaceId;
     if (offered.current.has(key)) return;
     offered.current.add(key);
@@ -87,7 +89,7 @@ export function SyncUpgradePrompt() {
           }, 60_000);
         },
       },
-      { text: title === "更新本地副本" ? "立即更新" : "立即升级", onPress: () => void runRecovery(false, recoveryKind) },
+      { text: kind === "rebuild" ? "立即更新" : "立即升级", onPress: () => void runRecovery(false, kind) },
     ]);
   }, [session, connect, lastSync, access?.kind, attempt, incompatible, version, openUpdate, updateMessage, runRecovery]);
   if (incompatible && !openingBucket) return <Pressable accessibilityRole="button" onPress={openUpdate}><Text>{updateMessage} 更新应用</Text></Pressable>;

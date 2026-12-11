@@ -149,7 +149,7 @@ export const createDocument = grouped(function createDocument(
   emit(db, "documents", id, "created_hlc", first.hlc);
   if (opts.database_id !== undefined) emit(db, "documents", id, "database_id", opts.database_id);
   if (opts.parent_id !== undefined) emit(db, "documents", id, "parent_id", opts.parent_id);
-  placeInSiblings(db, id, opts.parent_id ?? null); // append to the end of its sibling group
+  placeInSiblings(db, id, opts.parent_id ?? null, { createdHlc: first.hlc });
   if (opts.body !== undefined) {
     const blocks = parseDocBlocks(opts.body);
     if (blocks.length) insertBlocks(db, id, blocks, null, null);
@@ -223,10 +223,10 @@ function tableExists(db: DbDriver, table: string): boolean {
   );
 }
 
-/** Greatest order_key among siblings (optionally ignoring one row being placed). */
-function lastSiblingOrderKey(
+function siblingBoundaryKey(
   db: DbDriver,
   parentId: string | null,
+  edge: "first" | "last",
   excludeId?: string,
 ): string | null {
   const w = siblingWhere(parentId);
@@ -235,7 +235,7 @@ function lastSiblingOrderKey(
     .query(
       `SELECT order_key FROM documents WHERE ${w.clause}${exclude}
        AND __deleted = 0 AND order_key IS NOT NULL
-       ORDER BY order_key DESC, id DESC LIMIT 1`,
+       ORDER BY order_key ${edge === "first" ? "ASC" : "DESC"} LIMIT 1`,
     )
     .get(...w.args, ...(excludeId ? [excludeId] : [])) as { order_key: string | null } | null;
   return row?.order_key ?? null;
@@ -268,7 +268,7 @@ function backfillSiblings(db: DbDriver, parentId: string | null): void {
     )
     .all(...w.args) as { id: string }[];
   if (!missing.length) return;
-  const keys = keysBetween(lastSiblingOrderKey(db, parentId), null, missing.length);
+  const keys = keysBetween(siblingBoundaryKey(db, parentId, "last"), null, missing.length);
   missing.forEach((row, i) => {
     if (emitChange) emit(db, "documents", row.id, "order_key", keys[i]!);
     else db.query("UPDATE documents SET order_key = ? WHERE id = ?").run(keys[i]!, row.id);
@@ -285,6 +285,20 @@ export const backfillDocumentOrderKeys = grouped(function backfillDocumentOrderK
   for (const p of parents) backfillSiblings(db, p.parent_id);
 });
 
+/** Give offline creates distinct, newest-first fractional keys even when both
+ *  replicas see the same first sibling. Inverted hex bytes reverse HLC order;
+ *  a terminator above 'f' reverses prefix order and keeps the last digit nonzero. */
+function newDocumentOrderKey(createdHlc: string, firstKey: string | null): string {
+  const bytes = new TextEncoder().encode(createdHlc);
+  const clockKey = Array.from(bytes, byte => (255 - byte).toString(16).padStart(2, "0")).join("") + "z";
+  if (!firstKey) return clockKey;
+  // A manual move may have placed the head before the usual clock keys.
+  // Reuse its leading zeros, adding one only when needed to sort before it.
+  const prefix = firstKey.match(/^0*/)![0];
+  const key = prefix + clockKey;
+  return key < firstKey ? key : "0" + key;
+}
+
 /**
  * Place `id` under `parentId` at the given position — the single point where a
  * document's parent_id and order_key are kept consistent (reparent always
@@ -294,7 +308,7 @@ function placeInSiblings(
   db: DbDriver,
   id: string,
   parentId: string | null,
-  anchor?: { targetId: string; where: "before" | "after" },
+  anchor?: { createdHlc: string } | { targetId: string; where: "before" | "after" },
 ): void {
   // Walk the prospective ancestor chain; reaching `id` would form a cycle and
   // make the tree unrenderable. Guarded here so every caller is protected.
@@ -310,7 +324,9 @@ function placeInSiblings(
 
   let key: string;
   if (!anchor) {
-    key = keyBetween(lastSiblingOrderKey(db, parentId, id), null);
+    key = keyBetween(siblingBoundaryKey(db, parentId, "last", id), null);
+  } else if ("createdHlc" in anchor) {
+    key = newDocumentOrderKey(anchor.createdHlc, siblingBoundaryKey(db, parentId, "first", id));
   } else {
     backfillSiblings(db, parentId); // ensure neighbors carry comparable keys
     const neighbors = (): [string | null, string | null] => {

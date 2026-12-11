@@ -1,5 +1,6 @@
 /** @jsxImportSource preact */
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { newestFirst } from "../shared/library-order.ts";
 import { api, type Db, type DocSummary, type PropType, type PropConfig, type Site } from "./api.ts";
 import { NewSiteModal, SITES_CHANGED, openSiteMenu } from "./sites.tsx";
 import { t, tIn } from "./i18n/t.ts";
@@ -83,6 +84,7 @@ function isDbCollapsed(db: Db): boolean {
 
 export function Sidebar(props: SidebarProps) {
   const { view, navigate } = props;
+  const databases = useMemo(() => newestFirst(props.databases), [props.databases]);
   const [expanded, setExpanded] = useState<Set<string>>(loadExpanded);
   const [version, setVersion] = useState<string | null>(null);
   const startResize = useResize(props.onResize);
@@ -192,7 +194,7 @@ export function Sidebar(props: SidebarProps) {
   const [sites, setSites] = useState<Site[] | null>(null);
   useEffect(() => {
     if (tab !== "sites") return;
-    const load = () => api.listSites().then(setSites).catch(() => undefined);
+    const load = () => api.listSites().then(rows => setSites(newestFirst(rows))).catch(() => undefined);
     load();
     document.addEventListener(SITES_CHANGED, load);
     return () => document.removeEventListener(SITES_CHANGED, load);
@@ -574,7 +576,7 @@ export function Sidebar(props: SidebarProps) {
           ) : tab === "db" ? (
             <>
               <PinnedList kind="db" source={props.databases} pins={pins} renderItem={db => dbItem(db)} />
-              {!pins.all.collapsed && props.databases.filter((db) => !isDbCollapsed(db)).map((db) => dbItem(db))}
+              {!pins.all.collapsed && databases.filter((db) => !isDbCollapsed(db)).map((db) => dbItem(db))}
               {props.databases.length === 0 && (
                 <button class="navitem sb-empty" onClick={() => openCreateDb((id) => navigate({ kind: "db", id }), props.onError)}>
                   <Icon name="plus" cls="ico sm" />
@@ -587,7 +589,7 @@ export function Sidebar(props: SidebarProps) {
                     <Icon name="chevron" cls={"ico sm chev" + (sec.dbHidden ? " open" : "")} />
                     <span>{t("已折叠 · {n}", { n: props.databases.filter(isDbCollapsed).length })}</span>
                   </button>
-                  {sec.dbHidden && props.databases.filter(isDbCollapsed).map((db) => dbItem(db, true))}
+                  {sec.dbHidden && databases.filter(isDbCollapsed).map((db) => dbItem(db, true))}
                 </>
               )}
             </>

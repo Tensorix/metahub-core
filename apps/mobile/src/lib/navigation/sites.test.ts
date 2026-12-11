@@ -59,6 +59,7 @@ test("Site opening never turns private replicas or unsafe channels into public l
     initSchema(db);
     const privateSite = createSite(db, { name: "private" });
     const publicSite = createSite(db, { name: "public", visibility: "public" });
+    expect(mobileSites(db).map(site => site.id)).toEqual([publicSite.id, privateSite.id]);
     expect(
       mobileSites(db, "https://workspace.example").find(
         (s) => s.id === privateSite.id,

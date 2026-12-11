@@ -23,6 +23,7 @@ import {
 import { openShareModal, SHARES_CHANGED } from "./share-modal.tsx";
 import { useSidebarPins } from "./sidebar-pins.ts";
 import { PinnedList, PinnedSite } from "./pinned-list.tsx";
+import { newestFirst } from "../shared/library-order.ts";
 import { SiteFavicon } from "./site-favicon.tsx";
 import { Icon } from "./icons.tsx";
 import { useSkeletonRows, SkelLines } from "./skeleton.tsx";
@@ -369,7 +370,7 @@ export function SitesView({ navigate }: { navigate: Navigate }) {
     api
       .listSites()
       .then((rows) => {
-        setSites(rows);
+        setSites(newestFirst(rows));
         rememberSites(rows.length);
       })
       .catch((e) => toast(t("加载失败：{msg}", { msg: e.message })));
