@@ -785,11 +785,6 @@ function App() {
           >
             <Icon name={isMobile ? "arrowLeft" : "panelLeft"} />
           </button>
-          {/* Sidebar collapsed hides its footer slot; keep the sync indicator
-              reachable next to the hamburger. */}
-          {sbCollapsed && !isMobile && (
-            <SyncIndicator variant="topbar" onOpen={() => navigate({ kind: "settings", sec: "offline" })} />
-          )}
           {isDesktop && !isMobile && (
             <>
               <button class="iconbtn navbtn" {...tip(t("后退"), "back")} disabled={!canGoBack} onClick={goBack}>
@@ -841,6 +836,9 @@ function App() {
             )}
             {view.kind === "shares" && <><span class="emoji"><Icon name="link" cls="ico sm" /></span><span>{t("分享")}</span></>}
           </div>
+          {sbCollapsed && !isMobile && (
+            <SyncIndicator variant="topbar" onOpen={() => navigate({ kind: "settings", sec: "offline" })} />
+          )}
           {view.kind === "site" && (
             <>
               <button
