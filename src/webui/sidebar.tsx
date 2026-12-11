@@ -366,6 +366,7 @@ export function Sidebar(props: SidebarProps) {
 
   const docMenu = (e: MouseEvent, d: DocSummary) => {
     e.stopPropagation();
+    const row = (e.currentTarget as HTMLElement).closest<HTMLElement>(".navitem");
     const childCount = props.docs.filter((x) => x.parent_id === d.id).length;
     openMenu(e, (close) => (
       <>
@@ -428,7 +429,7 @@ export function Sidebar(props: SidebarProps) {
           }}
         />
       </>
-    ));
+    ), { highlightTarget: row });
   };
 
   const renderTree = (parentId: string | null, depth = 0) => {

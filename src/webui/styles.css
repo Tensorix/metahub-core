@@ -176,7 +176,7 @@
   .navitem.dim { opacity:.62; }
   .navitem { display:flex; align-items:center; gap:3px; width:100%; text-align:left; padding:5px 6px; margin-bottom:2px; border-radius:var(--radius-sm);
     color:var(--fg-soft); font-size:var(--fs-ui); position:relative; white-space:nowrap; transition:background .1s; }
-  .navitem:hover { background:var(--hover-2); }
+  .navitem:hover, .navitem[data-menu-open] { background:var(--hover-2); }
   .navitem.active { background:var(--hover-2); color:var(--fg); font-weight:600; box-shadow:none; }
   .navitem .tw { width:18px; height:18px; display:grid; place-items:center; color:var(--muted); border-radius:4px; flex:none; }
   .navitem .tw:hover { background:var(--hover-2); }
@@ -185,7 +185,7 @@
   .navitem .emoji { width:20px; text-align:center; flex:none; font-size:var(--fs-body); }
   .navitem .label { flex:1; overflow:hidden; text-overflow:ellipsis; }
   .navitem .acts { display:flex; gap:1px; opacity:0; }
-  .navitem:hover .acts, .navitem:focus-within .acts { opacity:1; }
+  .navitem:is(:hover, :focus-within, [data-menu-open]) .acts { opacity:1; }
   .navitem .acts button { width:22px; height:22px; display:grid; place-items:center; color:var(--muted); border-radius:5px; }
   .navitem .acts button:hover { background:var(--hover-2); color:var(--fg); }
   .navchildren { margin-left:16px; border-left:1px solid var(--line-strong); padding-left:2px; }

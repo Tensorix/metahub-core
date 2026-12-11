@@ -131,7 +131,7 @@ function UploadTray() {
 // ---- menu / popover --------------------------------------------------------
 export type MenuAnchor = { x: number; y: number } | { rect: DOMRect } | MouseEvent | HTMLElement;
 type ResolvedAnchor = { x: number; y: number } | { rect: DOMRect };
-type MenuOptions = { minWidth?: number; placement?: "above"; label?: string };
+type MenuOptions = { minWidth?: number; placement?: "above"; label?: string; highlightTarget?: HTMLElement | null };
 type MenuState = MenuOptions & {
   render: (close: () => void) => ComponentChildren;
   anchor: ResolvedAnchor;
@@ -181,6 +181,12 @@ function MenuHost() {
   // caret-anchored on purpose. Read per open; menus never survive a rotation.
   const sheet = document.body.classList.contains('mobile-database') || matchMedia(MOBILE_MQ).matches;
   const toolbarFilter = state?.toolbarButton?.classList.contains("filter-trigger");
+  const highlightTarget = state?.highlightTarget;
+  useLayoutEffect(() => {
+    if (!highlightTarget) return;
+    highlightTarget.setAttribute("data-menu-open", "");
+    return () => highlightTarget.removeAttribute("data-menu-open");
+  }, [highlightTarget]);
   useLayoutEffect(()=>{
     if(!state || !sheet || !ref.current)return;
     const changed:HTMLElement[]=[];
