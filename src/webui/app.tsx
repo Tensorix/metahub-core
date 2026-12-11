@@ -2,8 +2,8 @@
 import { installSelectionPaint } from "./text-selection/paint";
 import { dataVersionRange } from "../core/sync/data-version.ts";
 import { UpgradePrompt, UpgradeWarning } from "./settings/upgrade-prompt.tsx";
-import { render } from "preact";
-import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { render, type ComponentChildren } from "preact";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, type Db, type DocSummary, type Hit, NAV_INVALIDATE } from "./api.ts";
 import { primeDocTitles } from "./doc-titles.ts";
 import {
@@ -796,7 +796,7 @@ function App() {
               </button>
             </>
           )}
-          <div class="crumb">
+          <TopbarCrumb key={view.kind === "doc" ? view.id : view.kind} scrollable={isMobile && view.kind === "doc"}>
             {view.kind === "doc" && (
               <>
                 <span class="emoji"><Icon name="fileText" cls="ico sm" /></span>
@@ -836,7 +836,7 @@ function App() {
               </>
             )}
             {view.kind === "shares" && <><span class="emoji"><Icon name="link" cls="ico sm" /></span><span>{t("分享")}</span></>}
-          </div>
+          </TopbarCrumb>
           {sbCollapsed && !isMobile && (
             <SyncIndicator variant="topbar" onOpen={() => navigate({ kind: "settings", sec: "offline" })} />
           )}
@@ -979,6 +979,33 @@ function EmptyState({ onNewDoc }: { onNewDoc: () => void }) {
       <button class="estate-link" onClick={onNewDoc}>{t("＋ 新建文档")}</button>
     </div>
   );
+}
+
+function TopbarCrumb({ children, scrollable }: { children: ComponentChildren; scrollable: boolean }) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const path = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (!el || !path.current) return;
+    const updateEdges = () => {
+      // The RTL scrollport starts at zero on the right; the path itself reads LTR.
+      const fromRight = -el.scrollLeft;
+      el.toggleAttribute("data-fade-left", el.scrollWidth - el.clientWidth - fromRight > 1);
+      el.toggleAttribute("data-fade-right", fromRight > 1);
+    };
+    updateEdges();
+    const observer = new ResizeObserver(updateEdges);
+    observer.observe(el);
+    observer.observe(path.current);
+    el.addEventListener("scroll", updateEdges, { passive: true });
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", updateEdges);
+    };
+  }, [scrollable]);
+
+  const crumb = <div class="crumb" ref={path}>{children}</div>;
+  return scrollable ? <div class="crumb-scroll" ref={viewport}>{crumb}</div> : crumb;
 }
 
 /** Topbar ancestry for a document: db › … › parent, collapsing the middle of

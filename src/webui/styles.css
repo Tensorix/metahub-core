@@ -2737,6 +2737,18 @@
     .sb-head .sync-ind { display:inline-flex; height:32px; } /* .brand's flex:1 already pushes it right */
     .sb-resizer { display:none; }
     .topbar .hamburger { display:grid; }         /* serves as the back button */
+    .crumb-scroll {
+      flex:1; min-width:0; overflow-x:auto; overflow-y:hidden; direction:rtl;
+      overscroll-behavior-x:contain; scrollbar-width:none;
+      --crumb-mask:linear-gradient(to right, transparent, #000 var(--fade-left, 0px),
+        #000 calc(100% - var(--fade-right, 0px)), transparent);
+      -webkit-mask-image:var(--crumb-mask); mask-image:var(--crumb-mask);
+    }
+    .crumb-scroll::-webkit-scrollbar { display:none; }
+    .crumb-scroll[data-fade-left] { --fade-left:16px; }
+    .crumb-scroll[data-fade-right] { --fade-right:16px; }
+    .crumb-scroll > .crumb { direction:ltr; width:max-content; min-width:100%; padding:4px; white-space:nowrap; }
+    .crumb-scroll .crumb-link { flex:none; }
     /* site config topbar: icon-only publish button so the crumb keeps its last segment */
     .site-publish { padding:0 8px; min-width:0; }
     .site-publish-label { display:none; }
