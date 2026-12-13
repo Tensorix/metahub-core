@@ -313,7 +313,6 @@ export function Sidebar(props: SidebarProps) {
               guard(() =>
                 undoableDelete({
                   label: t("已删除「{title}」", { title: db.name }),
-                  ids: [db.id],
                   run: () => api.deleteDatabase(db.id),
                   after: () => leaveIfActive(db.id),
                 }),
@@ -415,14 +414,12 @@ export function Sidebar(props: SidebarProps) {
           danger
           onClick={async () => {
             close();
-            const ids = docTreeIds(props.docs, d.id);
             guard(() =>
               undoableDelete({
                 label: childCount
                   ? t("已删除「{title}」及 {n} 个子页", { title: d.title || t("无标题"), n: childCount })
                   : t("已删除「{title}」", { title: d.title || t("无标题") }),
-                ids,
-                run: () => deleteDocTree(props.docs, d.id),
+                run: () => api.deleteDocumentTree(d.id),
                 after: () => leaveIfActive(d.id),
               }),
             );
@@ -693,15 +690,6 @@ function saveExpanded(s: Set<string>): void {
   } catch {
     /* private mode */
   }
-}
-
-function docTreeIds(docs: DocSummary[], id: string): string[] {
-  return [id, ...docs.filter((d) => d.parent_id === id).flatMap((d) => docTreeIds(docs, d.id))];
-}
-
-async function deleteDocTree(docs: DocSummary[], id: string) {
-  for (const child of docs.filter((d) => d.parent_id === id)) await deleteDocTree(docs, child.id);
-  await api.deleteDocument(id);
 }
 
 // ---- sidebar resize ----

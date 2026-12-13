@@ -98,7 +98,9 @@ interface Change {
 
 `txn` 由 `withChangeGroup`/`grouped()`(`crdt.ts`)在公开变更函数边界盖戳,**随 sync 复制**(各端历史聚簇一致);label 前缀 `repair:`/`revert:` 用于推导修订 kind(user/repair/revert)。存量行/旧 peer 的 change 为 NULL,历史聚簇退回 (node_id + 1.5s 间隙) 启发式。存量库经 `migrateOplog`(schema-init.ts)补列。
 
-索引:`idx_changes_hlc(hlc)`;局部索引 `idx_changes_docref(value) WHERE dataset='doc_blocks' AND col='doc_id'` 服务历史的按文档找块(局部是为了不给携带大 value 的 site_files 行建索引)。另有三个**局部**索引服务访客写入与渠道迁移的热路径,都刻意把稀疏/NULL 的大多数排除在外:`idx_changes_txn(txn) WHERE txn IS NOT NULL`(每次访客写入按 txn 前缀查幂等)、`idx_changes_intent_receipt_hlc(hlc) WHERE dataset='intent_receipts'`(按年龄 GC 回执)、`idx_changes_site_channels_seq(seq) WHERE dataset='site_channels'`(每次打开只重放水位线之后的尾巴)。
+索引:`idx_changes_hlc(hlc)`;局部索引 `idx_changes_docref(value) WHERE dataset='doc_blocks' AND col='doc_id'` 服务历史的按文档找块(局部是为了不给携带大 value 的 site_files 行建索引)。另有三个**局部**索引服务访客写入与渠道迁移的热路径,都刻意把稀疏/NULL 的大多数排除在外:`idx_changes_txn(txn,hlc) WHERE txn IS NOT NULL`(每次访客写入按 txn 前缀查幂等)、`idx_changes_intent_receipt_hlc(hlc) WHERE dataset='intent_receipts'`(按年龄 GC 回执)、`idx_changes_site_channels_seq(seq) WHERE dataset='site_channels'`(每次打开只重放水位线之后的尾巴)。
+
+**操作审计**按事务的最大 HLC 排序。分页游标 `next` 原样传回 `before`。详情用 `before_unknown` 区分未知旧值与缺失字段，显式 JSON 空值仍为 `null`。检查点、仅含胜出值的快照和本地历史压缩会推进本机 `meta.audit_history_floor`。事务触及该边界时仍可查看摘要与现存改动，整组撤销返回 `history_unavailable`。旧库若已有检查点、桶快照或无法解释的序号缺口，升级时保守地以现有日志头作为边界。撤销操作在单个写事务内检查所有旧值，恢复已删除段落时使用确定性的新块 ID，使重试和同步得到同一份正文。
 
 **oplog-only 数据集**:`intent_receipts` 没有物化表——它只作为 CRDT 寄存器活在 oplog 里,是访客写入(GuestIntent)的**幂等回执**。选它而不是查业务单元格的 txn,是因为历史压缩可能在重放窗口内抹掉后者;选它而不是新建一张 node-local 表,是因为那会让幂等状态在不同运行时之间分裂。协议 GC 在有界窗口后删除回执,复制过滤防止其复活(`src/core/intent-retention.ts`)。
 

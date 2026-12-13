@@ -1,3 +1,4 @@
+import { markAuditBaseline } from "./audit-coverage.ts";
 import { assertWorkspaceWritable } from "./sync/data-version.ts";
 import type { Database } from "bun:sqlite";
 import { existsSync, readdirSync, statSync, unlinkSync } from "node:fs";
@@ -67,6 +68,11 @@ function dbBytes(db: Database): number {
 const COMPACTABLE = `
   hlc <= ?1
   AND dataset <> '${INTENT_RECEIPT_DATASET}'
+  -- Preserve a group crossing the cutoff in full. Otherwise the last
+  -- pre-cutoff member could disappear, disguising a partial group as recent.
+  AND (txn IS NULL OR NOT EXISTS (
+    SELECT 1 FROM crdt_changes tail WHERE tail.txn=crdt_changes.txn AND tail.hlc>?1
+  ))
   AND rowid <> (SELECT MAX(rowid) FROM crdt_changes)
   AND EXISTS (
     SELECT 1 FROM crdt_changes k
@@ -103,10 +109,11 @@ export function compactOplog(db: Database, opts: CompactOptions): CompactResult 
       .get(cutoff) as { n: number };
     deleted = row.n + expiredReceipts;
   } else {
-    deleted =
-      pruneExpiredIntentReceipts(db, now) +
-      db.query(`DELETE FROM crdt_changes WHERE ${COMPACTABLE}`).run(cutoff)
-        .changes;
+    deleted = db.transaction(() => {
+      const pruned = db.query(`DELETE FROM crdt_changes WHERE ${COMPACTABLE}`).run(cutoff).changes;
+      if (pruned) markAuditBaseline(db, cutoff);
+      return pruned + pruneExpiredIntentReceipts(db, now);
+    })();
     invalidateHistory(db);
   }
   const kept = (db.query("SELECT COUNT(*) AS n FROM crdt_changes").get() as { n: number }).n -

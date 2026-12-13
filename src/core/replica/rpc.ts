@@ -7,6 +7,7 @@ export const REPLICA_RPC_OPERATIONS = [
   "listProperties", "addProperty", "updateProperty", "setPropertyWidth", "moveProperty", "moveSelectOption", "removeProperty", "renameSelectOption", "removeSelectOption", "listPropertyRevisions", "revertProperty",
   "listRecords", "getRecord", "createRecord", "updateRecord", "moveRecord", "deleteRecord", "listRecordRevisions", "recordAtVersion", "recordFieldHistory", "revertRecord",
   "listDocuments", "getDocument", "createDocument", "updateDocument", "duplicateDocument", "moveDocument", "deleteDocument", "listDocumentRevisions", "documentAtVersion", "revertDocument",
+  "listAuditEntries","auditEntryDetail","revertChangeGroup","deleteDocumentTree","deleteRecords",
   "nodes", "setNodeLabel", "resolve", "querySearch", "referenceSummaries",
 ] as const satisfies readonly (keyof ReplicaService["commands"])[];
 

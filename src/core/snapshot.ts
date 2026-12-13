@@ -1,3 +1,4 @@
+import { auditHistoryFloor, markAuditBaseline, markSnapshotBaseline } from "./audit-coverage.ts";
 import { assertReplicaGeneration } from "./sync/retention-protocol.ts";
 import type { Database } from "bun:sqlite";
 import { writeTx } from "./driver.ts";
@@ -28,6 +29,7 @@ export interface SnapshotPackage {
   source: { node_id: string | null; hlc: string | null };
   counts: { changes: number; blobs: number };
   meta: { node_id: string | null; hlc: string | null };
+  auditHistoryFloor?: string | null;
   peers: PeerRow[];
   changes: Change[];
   // hash (sha256, also the cache filename) -> base64-encoded bytes
@@ -71,6 +73,7 @@ export async function createSnapshot(db: Database): Promise<SnapshotPackage> {
     meta: { node_id, hlc },
     peers,
     changes,
+    auditHistoryFloor: auditHistoryFloor(db),
     blobs,
   };
 }
@@ -167,8 +170,15 @@ export async function restoreSnapshot(
   opts: { reset?: boolean; force?: boolean } = {},
 ): Promise<RestoreResult> {
   assertReplicaGeneration(db, undefined);
+  function restoreAuditCoverage() {
+    if (pkg.auditHistoryFloor === undefined) markSnapshotBaseline(db,pkg.changes);
+    else markAuditBaseline(db,pkg.auditHistoryFloor ?? "");
+  }
   if (!opts.reset) {
-    const applied = ingest(db, pkg.changes);
+    const applied = writeTx(db, () => {
+      restoreAuditCoverage();
+      return ingest(db, pkg.changes);
+    });
     rebuildDeclaredIndexes(db);
     // Merging a peer's oplog can break invariants (e.g. a record created here
     // into a database deleted there). Deterministic repair reconciles them.
@@ -202,6 +212,8 @@ export async function restoreSnapshot(
     if (pkg.meta.node_id != null) setMeta.run("node_id", pkg.meta.node_id);
     if (pkg.meta.hlc != null) setMeta.run("hlc", pkg.meta.hlc);
 
+    db.query("DELETE FROM meta WHERE key='audit_history_floor'").run();
+    restoreAuditCoverage();
     applied = ingest(db, pkg.changes);
 
     for (const p of pkg.peers)

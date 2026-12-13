@@ -80,7 +80,7 @@ test("document drafts survive failed deletes and are removed only through explic
     await expect(service.client.deleteDocument(doc.id)).rejects.toThrow("disk full");
     expect(service.drafts.readDocument(doc.id)?.body).toBe("Unsaved");
     db.exec("DROP TRIGGER failed_delete");
-    expect(await service.client.deleteDocument(doc.id)).toEqual({ ok: true });
+    expect(await service.client.deleteDocument(doc.id)).toEqual({ ok: true,txn:expect.any(String) });
     expect(service.drafts.readDocument(doc.id)?.body).toBe("Unsaved");
     service.drafts.discardDocument(doc.id);
     expect(service.drafts.readDocument(doc.id)).toBeNull();

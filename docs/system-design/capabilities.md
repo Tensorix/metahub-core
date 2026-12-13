@@ -515,8 +515,10 @@ POST   /api/document/revert    /api/record/revert    /api/property/revert    # ?
 GET    /api/nodes              PATCH /api/node            # 设备名册（node_id→设备名，历史/审计显示用）/ 重命名设备（写同步名册）
 
 GET    /api/changes            # 实时变更流（SSE）：oplog 推进时推 {datasets,rowIds,cursor}；?since=<cursor> 断线补齐
-GET    /api/audit              GET /api/audit/entry        # 全局变更流（?limit=&actor=&before=）/ 展开一条（?txn=）
-POST   /api/audit/revert       # 按 txn 整组撤销
+GET    /api/audit              GET /api/audit/entry        # 全局变更流（?limit=&actor=&device=self|others&before=）/ 展开一条（?txn=）
+POST   /api/audit/revert       # 按 txn 整组撤销，历史覆盖不足返回 410 history_unavailable
+POST   /api/records/delete     # ?db=<id> + {ids}，原子删除选中的记录并返回 {ok,txn}
+POST   /api/document/delete-tree # ?id=<id>，原子删除子树并返回 {ok,txn}
 
 GET    /api/sites            POST /api/sites                # 站点列表（含 file_count）/ 建站
 GET    /api/site/files       PATCH/DELETE /api/site          # 文件清单（?site=）/ 改名·改标题·可见性·SPA·删站（?id=）

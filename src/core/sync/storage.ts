@@ -1,3 +1,5 @@
+import { writeTx } from "../driver.ts";
+import { markAuditBaseline } from "../audit-coverage.ts";
 import { finishVersionCheck, requireSupportedVersion, localDataVersion, knownDataVersion } from "./data-version.ts";
 import { decodeUtf8 } from "./portable-json.ts";
 import { syncWithStorageV2 } from "./storage-v2.ts";
@@ -918,12 +920,20 @@ export async function syncWithStorage(
   // Bound decrypt/decompress individually; an overall deadline would restart
   // healthy large snapshots after time spent yielding to the native UI.
   const decode = (bytes: Uint8Array) => decodeSegment(bytes, masterKeyOf(config), { batchSize: opts.ingestBatchSize, signal: opts.signal });
-  const ingest = async (changes: Change[]) => {
+  const ingest = async (changes: Change[], baseline = false) => {
     let received = 0;
     const size = opts.ingestBatchSize ?? Math.max(1, changes.length);
     for (let offset = 0; offset < changes.length; offset += size) {
       checkActive();
-      received += collectSkew(skewed, ingestDetailed(db, changes.slice(offset, offset + size)));
+      const part = changes.slice(offset, offset + size);
+      const result = baseline ? writeTx(db, () => {
+        const start = db.query("SELECT COALESCE(MAX(seq),0) AS seq FROM crdt_changes").get() as {seq:number};
+        const applied = ingestDetailed(db,part);
+        const row = db.query("SELECT MAX(hlc) AS hlc FROM crdt_changes WHERE seq>?").get(start.seq) as {hlc:string|null};
+        if (row.hlc) markAuditBaseline(db,row.hlc);
+        return applied;
+      }) : ingestDetailed(db,part);
+      received += collectSkew(skewed,result);
       opts.onIngest?.();
       if (offset + size < changes.length) await new Promise<void>(resolve => setTimeout(resolve, 0));
     }
@@ -982,7 +992,7 @@ export async function syncWithStorage(
     snapKeys = (await client.list(snapshotRoot(base)))
       .map((o) => o.key)
       .filter((k) => k.endsWith(".snap"));
-    pulled += await pullSnapshots(db, peerUrl, snapKeys, client, key, skewed, ingest, decode, pullBudget);
+    pulled += await pullSnapshots(db, peerUrl, snapKeys, client, key, changes => ingest(changes,true), decode, pullBudget);
 
     // …then each other node's new segments.
     for (const remote of await listRemoteNodes(client, base)) {
@@ -1085,8 +1095,7 @@ async function pullSnapshots(
   present: string[],
   client: StorageClient,
   key: Uint8Array | null,
-  skewed: Record<string, number> = {},
-  ingest?: (changes: Change[]) => Promise<number>,
+  ingest: (changes: Change[]) => Promise<number>,
   decode?: (bytes: Uint8Array) => Promise<Change[]>,
   budget = { remaining: Infinity, pending: false },
 ): Promise<number> {
@@ -1114,7 +1123,7 @@ async function pullSnapshots(
     // puller that's barely behind doesn't report a huge false "pulled" that pins
     // the auto-sync backoff at full cadence. The frontier advance below still
     // walks all changes (idempotent max).
-    pulled += ingest ? await ingest(changes) : collectSkew(skewed, ingestDetailed(db, changes));
+    pulled += await ingest(changes);
     consumed.add(k);
     for (const c of changes)
       if (!local[c.node_id] || c.hlc > local[c.node_id]!) local[c.node_id] = c.hlc;

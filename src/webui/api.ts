@@ -786,7 +786,8 @@ const httpApi = {
     req<Db>("PATCH", `/api/database?id=${q(id)}`, b),
   duplicateDatabase: (id: string, b?: { name?: string; icon?: string }) =>
     req<Db>("POST", `/api/database/duplicate?id=${q(id)}`, b ?? {}),
-  deleteDatabase: (id: string) => req<{ ok: boolean }>("DELETE", `/api/database?id=${q(id)}`),
+  deleteDatabase: (id: string) =>
+    req<{ ok: boolean; txn: string | null }>("DELETE", `/api/database?id=${q(id)}`),
 
   // properties
   listProperties: (dbId: string) => req<Prop[]>("GET", `/api/properties?db=${q(dbId)}`),
@@ -824,7 +825,11 @@ const httpApi = {
     req<Rec>("PATCH", `/api/record?id=${q(id)}`, values),
   moveRecord: (id: string, target: string, where: "before" | "after") =>
     req<Rec>("PATCH", `/api/record/order?id=${q(id)}`, { target, where }),
-  deleteRecord: (id: string) => req<{ ok: boolean }>("DELETE", `/api/record?id=${q(id)}`),
+  deleteRecords: (database: string, ids: string[]) =>
+    req<{ ok: boolean; txn: string }>("POST", `/api/records/delete?db=${q(database)}`, { ids }),
+  deleteDocumentTree: (id: string) =>
+    req<{ ok: boolean; txn: string }>("POST", `/api/document/delete-tree?id=${q(id)}`),
+  deleteRecord: (id: string) => req<{ ok: boolean; txn: string | null }>("DELETE", `/api/record?id=${q(id)}`),
 
   // documents
   listDocuments: (dbId?: string) =>
@@ -842,7 +847,7 @@ const httpApi = {
     req<Doc>("PATCH", `/api/document/move?id=${q(id)}`, { target, where }),
   duplicateDocument: (id: string, b?: { title?: string; parent_id?: string | null }) =>
     req<Doc>("POST", `/api/document/duplicate?id=${q(id)}`, b ?? {}),
-  deleteDocument: (id: string) => req<{ ok: boolean }>("DELETE", `/api/document?id=${q(id)}`),
+  deleteDocument: (id: string) => req<{ ok: boolean; txn: string | null }>("DELETE", `/api/document?id=${q(id)}`),
 
   // history
   documentHistory: (id: string) => req<DocRevision[]>("GET", `/api/document/history?id=${q(id)}`),
@@ -862,17 +867,17 @@ const httpApi = {
     req<FieldHistoryEntry[]>("GET", `/api/record/field-history?id=${q(id)}&prop=${q(prop)}`),
   revertRecord: (id: string, to: string) =>
     req<RevertRecordResult>("POST", `/api/record/revert?id=${q(id)}`, { to }),
-  auditList: (opts?: { limit?: number; before?: string; actor?: string }) => {
+  auditList: (opts?: import("../core/audit").AuditQuery) => {
     const p = new URLSearchParams();
     if (opts?.limit != null) p.set("limit", String(opts.limit));
     if (opts?.before) p.set("before", opts.before);
+    if (opts?.device) p.set("device", opts.device);
     if (opts?.actor) p.set("actor", opts.actor);
     const qs = p.toString();
     return req<AuditPage>("GET", `/api/audit${qs ? `?${qs}` : ""}`);
   },
   auditEntry: (txn: string) => req<AuditEntryDetail>("GET", `/api/audit/entry?txn=${q(txn)}`),
-  auditRevert: (txn: string) =>
-    req<RevertGroupResult>("POST", `/api/audit/revert?txn=${q(txn)}`),
+  auditRevert: (txn: string) => req<RevertGroupResult>("POST", `/api/audit/revert?txn=${q(txn)}`),
   nodes: () => req<NodeInfo[]>("GET", "/api/nodes"),
   // Rename THIS node. Careful: through the api proxy the target flips with
   // replicaActive() (hydration timing) — a rename UI must pick one end

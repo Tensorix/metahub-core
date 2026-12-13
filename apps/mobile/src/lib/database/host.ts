@@ -33,6 +33,7 @@ export function createDatabaseHost(
     "createRecord",
     "updateRecord",
     "deleteRecord",
+    "deleteRecords",
     "moveRecord",
     "createProperty",
     "updateProperty",
@@ -283,7 +284,7 @@ export function createDatabaseHost(
       }
       if (method === "updateDatabase" && args[0] !== databaseId)
         throw new Error("数据表不匹配");
-      if (method === "createRecord" && args[0] !== databaseId)
+      if ((method === "createRecord" || method === "deleteRecords") && args[0] !== databaseId)
         throw new Error("数据表不匹配");
       if (method === "createProperty" && (args[0] as any)?.db !== databaseId)
         throw new Error("数据表不匹配");

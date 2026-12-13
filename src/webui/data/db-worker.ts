@@ -63,7 +63,6 @@ import {
   verifyBytes,
 } from "./blob-store.ts";
 import { PAIR_PATH, type PairRequest, type PairResponse } from "../../core/sync/protocol.ts";
-import { listAuditEntries, auditEntryDetail, revertChangeGroup } from "../../core/audit.ts";
 import { repairClock } from "../../core/integrity.ts";
 import { search, querySearchIncrementally, type SearchQuery } from "../../core/search.ts";
 import {
@@ -1032,11 +1031,6 @@ const ops: Record<string, Op> = {
 
   // audit
   repairClock: () => repairClock(db!),
-  listAuditEntries: (opts?: { limit?: number; before?: string; actor?: string }) =>
-    listAuditEntries(db!, opts ?? {}),
-  auditEntryDetail: (txn: string) => auditEntryDetail(db!, txn),
-  revertChangeGroup: (txn: string) => revertChangeGroup(db!, txn),
-
   // sites (offline serving: the SW asks for raw rows). blob-encoded rows pass
   // through with content = the blob hash — the SW resolves the bytes itself
   // via its shared blob chain (cache → network → blobBytes below). `public`

@@ -207,7 +207,6 @@ export function QuickNote() {
     const parent = parentId;
     await undoableDelete({
       label: t("已删除笔记"),
-      ids: [id],
       run: () => api.deleteDocument(id),
       onRestored: async () => {
         await reload(parent);

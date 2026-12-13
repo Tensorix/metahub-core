@@ -30,6 +30,8 @@ export function mapApiRequest(
   const key = `${method} ${pathname}`;
 
   switch (key) {
+    case "POST /api/records/delete": return db ? {op:"deleteRecords",args:[db,b.ids]} : null;
+    case "POST /api/document/delete-tree": return id ? {op:"deleteDocumentTree",args:[id]} : null;
     // databases
     case "GET /api/databases":
       return { op: "listDatabases", args: [] };
@@ -55,6 +57,7 @@ export function mapApiRequest(
           {
             limit: num(q.get("limit")),
             before: q.get("before") ?? undefined,
+            device:q.get("device") ?? undefined,
             actor: q.get("actor") ?? undefined,
           },
         ],

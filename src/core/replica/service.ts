@@ -12,8 +12,8 @@ import { lookupCandidates } from "../resolve.ts";
 import { displayNodes, getNodeId, setNodeLabel } from "../node.ts";
 import { MhError } from "../errors.ts";
 import { createDraftStore } from "./drafts.ts";
-import { deleteWithUndo } from "./undo.ts";
-import { revertChangeGroup, listAuditEntries } from "../audit.ts";
+import { deleteItem, deleteDocumentTree, deleteRecords, deleteWithUndo } from "./undo.ts";
+import { auditEntryDetail, revertChangeGroup, listAuditEntries } from "../audit.ts";
 
 export interface ReplicaChange {
   datasets: string[];
@@ -98,6 +98,10 @@ export function createReplicaService(db: DbDriver, options: { onChange?: (change
   const commands = {
     updateSiteConfiguration: (id: string, input: { title?: string; name?: string; spa?: boolean }) =>
       updateSite(db, id, { title: input.title, name: input.name, spa: input.spa }),
+    deleteDocumentTree: bind(db, deleteDocumentTree),
+    deleteRecords: bind(db, deleteRecords),
+    auditEntryDetail: bind(db, auditEntryDetail),
+    revertChangeGroup: bind(db, revertChangeGroup),
     deleteWithUndo: bind(db, deleteWithUndo),
     undoChangeGroup: bind(db, revertChangeGroup),
     listAuditEntries: bind(db,listAuditEntries),
@@ -106,7 +110,7 @@ export function createReplicaService(db: DbDriver, options: { onChange?: (change
     createDatabase: bind(db, databases.createDatabase),
     updateDatabase: bind(db, databases.updateDatabase),
     duplicateDatabase: (id: string, options: Parameters<typeof databases.duplicateDatabase>[2] = {}) => databases.duplicateDatabase(db, id, options),
-    deleteDatabase: (id: string) => ({ ok: databases.deleteDatabase(db, id) }),
+    deleteDatabase: (id: string) => deleteItem(db, "database", id),
     listProperties: bind(db, properties.listProperties),
     addProperty: bind(db, properties.addProperty),
     updateProperty: bind(db, properties.updateProperty),
@@ -126,7 +130,7 @@ export function createReplicaService(db: DbDriver, options: { onChange?: (change
     createRecord: bind(db, records.createRecord),
     updateRecord: bind(db, records.updateRecord),
     moveRecord: bind(db, records.moveRecord),
-    deleteRecord: (id: string) => ({ ok: records.deleteRecord(db, id) }),
+    deleteRecord: (id: string) => deleteItem(db, "record", id),
     listRecordRevisions: bind(db, history.listRecordRevisions),
     recordAtVersion: bind(db, history.recordAtVersion),
     recordFieldHistory: bind(db, history.recordFieldHistory),
@@ -155,7 +159,7 @@ export function createReplicaService(db: DbDriver, options: { onChange?: (change
       const doc = documents.duplicateDocument(db, id, { title: options?.title, parentId: options?.parent_id });
       return { ...doc, version: documents.documentVersion(db, doc.id) };
     },
-    deleteDocument: (id: string) => ({ ok: documents.deleteDocument(db, id) }),
+    deleteDocument: (id: string) => deleteItem(db, "document", id),
     listDocumentRevisions: bind(db, history.listDocumentRevisions),
     documentAtVersion: bind(db, history.documentAtVersion),
     revertDocument: (id: string, to: string, ifMatch?: string) => history.revertDocument(db, id, to, { ifMatch }),
@@ -172,7 +176,7 @@ export function createReplicaService(db: DbDriver, options: { onChange?: (change
   type Commands = typeof commands;
   type Operation = keyof Commands;
   function dispatchRpc(op: string, args: unknown[]): unknown {
-    if (paused && !/^(list|get|query|search|reference|resolve|nodes|documentAt|recordAt|propertyAt)/.test(op)) throw new MhError("busy", "正在更新本地副本，编辑已暂停");
+    if (paused && !/^(list|get|query|search|reference|resolve|nodes|documentAt|recordAt|propertyAt|auditEntryDetail)/.test(op)) throw new MhError("busy", "正在更新本地副本，编辑已暂停");
     if (!Object.hasOwn(commands, op)) throw new MhError("invalid_input", `unknown replica command: ${op}`);
     const before = replicaSequence(db);
     // Functions are all synchronous and typed at the public dispatch boundary.
@@ -191,6 +195,9 @@ export function createReplicaService(db: DbDriver, options: { onChange?: (change
   const client = {
     deleteWithUndo: (...args: Parameters<Commands["deleteWithUndo"]>) => call("deleteWithUndo", ...args),
     undoChangeGroup: (txn: string) => call("undoChangeGroup", txn),
+    deleteDocumentTree: (id: string) => call("deleteDocumentTree", id),
+    deleteRecords: (database: string, ids: string[]) => call("deleteRecords", database, ids),
+    auditEntry: (txn: string) => call("auditEntryDetail", txn),
     auditList: (opts?:Parameters<typeof listAuditEntries>[1])=>call("listAuditEntries",opts),
     auditRevert: (txn:string)=>call("undoChangeGroup",txn),
     listDatabases: () => call("listDatabases"),

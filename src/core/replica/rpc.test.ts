@@ -46,7 +46,7 @@ test("browser shared RPC keeps document create/get/update versions, conflicts an
     expect((ops.getDocument!(created.id) as any).body).toBe("Original");
     const duplicated = ops.duplicateDocument!(created.id, { title: "Copy" }) as any;
     expect(typeof duplicated.version).toBe("string");
-    expect(ops.deleteDocument!(duplicated.id)).toEqual({ ok: true });
+    expect(ops.deleteDocument!(duplicated.id)).toEqual({ ok: true,txn:expect.any(String) });
     expect(() => ops.getDocument!(duplicated.id)).toThrow("no such document");
     expect(() => service.dispatchRpc("constructor", [])).toThrow("unknown replica command");
   } finally { service.dispose(); sqlite.close(); }
@@ -64,9 +64,9 @@ test("browser shared RPC preserves database/property/record API mapping and inva
     expect(() => request("PATCH", "/api/record", { id: record.id }, { Score: "invalid" })).toThrow();
     expect(driver.query("SELECT max(seq) AS n FROM crdt_changes").get()).toEqual(before);
     expect(request("GET", "/api/records", { db: database.id })[0].values.Score).toBe(7);
-    expect(request("DELETE", "/api/record", { id: record.id })).toEqual({ ok: true });
+    expect(request("DELETE", "/api/record", { id: record.id })).toEqual({ ok: true,txn:expect.any(String) });
     expect(ops.removeProperty!(property.id)).toEqual({ ok: true });
-    expect(request("DELETE", "/api/database", { id: database.id })).toEqual({ ok: true });
+    expect(request("DELETE", "/api/database", { id: database.id })).toEqual({ ok: true,txn:expect.any(String) });
     expect(request("GET", "/api/databases")).toEqual([]);
   } finally { service.dispose(); sqlite.close(); }
 });

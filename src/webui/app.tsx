@@ -668,7 +668,6 @@ function App() {
             const id = activeDoc.id;
             await undoableDelete({
               label: t("已删除「{title}」", { title: activeDoc.title || t("无标题") }),
-              ids: [id],
               run: () => api.deleteDocument(id),
               after: () => navigate({ kind: "empty" }, { replace: true }),
               onRestored: () => navigate({ kind: "doc", id }),
@@ -706,7 +705,6 @@ function App() {
             const id = activeDb.id;
             await undoableDelete({
               label: t("已删除「{title}」", { title: activeDb.name }),
-              ids: [id],
               run: () => api.deleteDatabase(id),
               after: () => navigate({ kind: "empty" }, { replace: true }),
               onRestored: () => navigate({ kind: "db", id }),
