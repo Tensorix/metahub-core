@@ -884,6 +884,8 @@ class MiniWindow {
             // activating Metahub (no jump back to the main window's desktop). The
             // main app keeps its dock icon — only this window behaves like a panel.
             type: "panel" as const,
+            // Minimizing a panel can bring the main window forward.
+            minimizable: false,
             vibrancy: "under-window" as const,
             visualEffectState: "active" as const,
             backgroundColor: "#00000000",
