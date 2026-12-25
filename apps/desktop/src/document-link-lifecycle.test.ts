@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 
-test.each(["mac", "argv", "booting", "loading", "warm", "closed", "secondary", "dev"])(
+test.each(["mac", "argv", "booting", "loading", "warm", "closed", "secondary", "dev", "quick-cold", "quick-warm"])(
   "desktop protocol lifecycle: %s",
   async (scenario) => {
     const child = Bun.spawn([

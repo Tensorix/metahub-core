@@ -24,6 +24,7 @@ import { blockToText, type Block } from "./blocks.ts";
 import { deletePlainSelection, flattenToText, insertPlainText, plainPasteHandlers } from "./plain-edit.ts";
 import { ImageLightbox } from "./media/image-lightbox.tsx";
 import { autoTitleFor, isAutoTitleState } from "./quicknote/auto-title.ts";
+import { recordRecent } from "./recents.ts";
 
 export type DocMode = "blocks" | "source";
 
@@ -230,7 +231,7 @@ export function DocView({
     return () => ch?.close();
   }, []);
 
-  const loadDoc = () => {
+  const loadDoc = (opening = false) => {
     setLoading(true);
     setConflict(false);
     claimDocumentDraft(docId).then(async (draft) => {
@@ -240,24 +241,25 @@ export function DocView({
           titleRef.current = draft.title;
           sourceRef.current = draft.body;
           saver.restoreDraft(draft.version, draft.error);
-          setLoading(false);
-          setVersion((v) => v + 1);
-          return;
+        } else {
+          const d = await api.getDocument(docId);
+          if (!mounted.current) return;
+          titleRef.current = d.title ?? "";
+          sourceRef.current = d.body ?? "";
+          saver.reset(d.version ?? null);
+          inferAutoMode(d);
         }
-        const d = await api.getDocument(docId);
-        if (!mounted.current) return;
-        titleRef.current = d.title ?? "";
-        sourceRef.current = d.body ?? "";
-        saver.reset(d.version ?? null);
-        inferAutoMode(d);
+        // Only a successful open counts. Record previews, history reverts
+        // and background refreshes must not reorder recent documents.
+        if (opening && !embedded) recordRecent({ kind: "doc", id: docId });
         setLoading(false);
         setVersion((v) => v + 1);
       })
-      .catch((e) => onError(String(e.message)));
+      .catch((e) => { if (mounted.current) callbacks.current.onError(String(e.message)); });
   };
 
   useEffect(() => {
-    loadDoc();
+    loadDoc(true);
     return () => clearTimeout(saveTimer.current);
   }, [docId]);
 

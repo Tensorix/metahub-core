@@ -11,6 +11,7 @@ export function installDocumentWindows(options: {
   origin: () => Promise<string>;
   preload: () => string;
   openMain: (id: string) => void;
+  openQuickNote: (id: string) => void;
   routeLinks: (win: BrowserWindow) => void;
   quitting: () => boolean;
 }) {
@@ -151,6 +152,10 @@ export function installDocumentWindows(options: {
       ipcMain.handle("documents:open-main", (event, id: unknown) => {
         if (!trusted(event) || !validDocumentId(id)) throw new Error("Invalid document request");
         options.openMain(id);
+      });
+      ipcMain.handle("qn:open-document", (event, id: unknown) => {
+        if (!trusted(event) || !validDocumentId(id)) throw new Error("Invalid document request");
+        options.openQuickNote(id);
       });
       ipcMain.on("documents:dirty", (event, value: unknown) => {
         if (!trusted(event) || typeof value !== "boolean") return;

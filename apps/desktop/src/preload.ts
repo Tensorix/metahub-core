@@ -13,6 +13,10 @@ const documentLinkInbox = createDocumentLinkInbox();
 ipcRenderer.on("mh:open-doc", (_event, payload: { id?: unknown }) => {
   if (typeof payload?.id === "string" && payload.id) documentLinkInbox.receive(payload.id);
 });
+const quickNoteInbox = createDocumentLinkInbox<string | null>();
+ipcRenderer.on("qn:shown", (_event, id: unknown) => {
+  if (id === null || (typeof id === "string" && id)) quickNoteInbox.receive(id);
+});
 
 // File-editor windows get their path via additionalArguments; read the content
 // synchronously HERE, before any page script runs, so the renderer's first
@@ -116,6 +120,8 @@ contextBridge.exposeInMainWorld("metahubDesktop", {
     setAlwaysOnTop: (on: boolean) => ipcRenderer.invoke("qn:set-always-on-top", on),
     hide: () => ipcRenderer.invoke("qn:hide"),
     show: () => ipcRenderer.invoke("qn:show"),
+    openDocument: (id: string) => ipcRenderer.invoke("qn:open-document", id),
+    onShow: (cb: (id: string | null) => void) => quickNoteInbox.subscribe(cb),
     openMain: (hash: string) => ipcRenderer.invoke("main:open-at", hash),
   },
   quickboard: {

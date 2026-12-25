@@ -32,6 +32,7 @@ const app = Object.assign(new EventEmitter(), {
   whenReady: () => readyPromise,
 });
 const ipcRenderer = new EventEmitter();
+const ipcHandlers = new Map<string, (...args: any[]) => unknown>();
 let bridge: any;
 // Preload only registers a load listener at module evaluation; the page itself
 // isn't booted by this harness, so timing/perf IPC remains dormant.
@@ -45,18 +46,24 @@ class Window extends EventEmitter {
   shown = false;
   focused = false;
   webContents = Object.assign(new EventEmitter(), {
+    mainFrame: { url: "" },
+    getURL: () => this.url,
     isDestroyed: () => this.destroyed,
     isLoading: () => this.loading,
     setWindowOpenHandler: () => {},
     send: (channel: string, payload: unknown) => ipcRenderer.emit(channel, {}, payload),
   });
   constructor(public options: any) { super(); Window.all.push(this); }
-  loadURL(url: string) { this.url = url; return Promise.resolve(); }
+  loadURL(url: string) { this.webContents.mainFrame.url = this.url = url; return Promise.resolve(); }
   loadFile() { return Promise.resolve(); }
   isDestroyed() { return this.destroyed; }
   isMinimized() { return this.minimized; }
+  isVisible() { return this.shown; }
+  setAlwaysOnTop() {}
+  setVisibleOnAllWorkspaces() {}
   restore() { this.minimized = false; }
   show() { this.shown = true; }
+  hide() { this.shown = this.focused = false; }
   focus() { this.focused = true; }
   finish() { this.loading = false; this.webContents.emit("did-finish-load"); }
   close() { this.destroyed = true; this.emit("closed"); }
@@ -68,11 +75,13 @@ mock.module("electron", () => ({
   contextBridge: { exposeInMainWorld: (_key: string, value: unknown) => { bridge = value; } },
   dialog: { showErrorBox: (title: string, message: string) => { throw new Error(`${title}: ${message}`); } },
   globalShortcut: { register: () => true, unregister() {} },
-  ipcMain: Object.assign(new EventEmitter(), { handle() {} }),
+  ipcMain: Object.assign(new EventEmitter(), {
+    handle(channel: string, fn: (...args: any[]) => unknown) { ipcHandlers.set(channel, fn); },
+  }),
   Menu: { buildFromTemplate: () => ({}), setApplicationMenu() {} },
   nativeImage: { createFromPath: () => ({ setTemplateImage() {} }) },
   nativeTheme: { shouldUseDarkColors: false },
-  screen: {}, shell: {},
+  screen: { getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1280, height: 800 } }) }, shell: {},
 }));
 let spawns = 0;
 spyOn(childProcess, "spawn").mockImplementation((() => {
@@ -121,7 +130,64 @@ await flush();
 let win = mainWindows()[0]!;
 assert.ok(win, "creates a main window after health");
 const received: string[] = [];
-if (scenario === "mac" || scenario === "argv") {
+if (scenario.startsWith("quick-")) {
+  win.finish();
+  const sender = win.webContents;
+  const event = { sender, senderFrame: sender.mainFrame };
+  Object.assign(ipcRenderer, {
+    invoke: async (channel: string, ...args: unknown[]) => ipcHandlers.get(channel)!(event, ...args),
+  });
+  const notes = () => Window.all.filter((w) => w.url === "metahub-app://desktop/#quick");
+  const qn = bridge.quicknote;
+  await assert.rejects(qn.openDocument("doc_../secret"), /Invalid document/);
+  const open = ipcHandlers.get("qn:open-document")!;
+  assert.throws(() => open({ sender, senderFrame: { ...sender.mainFrame } }, "doc_test"), /Invalid document/);
+  sender.mainFrame.url = "https://example.com/";
+  await assert.rejects(qn.openDocument("doc_test"), /Invalid document/);
+  sender.mainFrame.url = win.url;
+  const shown: (string | null)[] = [];
+  const subscribe = () => qn.onShow((id: string | null) => shown.push(id));
+  if (scenario === "quick-cold") {
+    await qn.openDocument("doc_first");
+    const note = notes()[0]!;
+    note.emit("ready-to-show");
+    await qn.openDocument("doc_latest");
+    note.finish();
+    subscribe();
+    assert.deepEqual(shown, ["doc_latest"], "only last requested document on cold boot");
+  } else {
+    win.emit("ready-to-show");
+    await Bun.sleep(10); // prewarm runs on a zero-delay timer
+    const note = notes()[0]!;
+    note.finish();
+    note.emit("ready-to-show");
+    const unsubscribe = subscribe();
+    assert.deepEqual(shown, [], "hidden prewarm must not open a document");
+    unsubscribe();
+    await qn.show();
+    subscribe();
+    assert.deepEqual(shown, [null], "ordinary cold reveal must also be buffered");
+  }
+  const note = notes()[0]!;
+  assert.ok(note.shown && note.focused);
+  await qn.hide();
+  assert.equal(note.shown, false);
+  await qn.openDocument("doc_another");
+  assert.ok(note.shown && note.focused);
+  await qn.openDocument("doc_again");
+  await qn.show();
+  assert.deepEqual(shown.slice(1), ["doc_another", "doc_again", null]);
+  const reload = () => note.webContents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+  reload();
+  note.finish();
+  reload();
+  await qn.openDocument("doc_during-reload");
+  assert.deepEqual(shown.slice(4), [null]);
+  note.finish();
+  assert.deepEqual(shown.slice(4), [null, "doc_during-reload"]);
+  assert.equal(notes().length, 1);
+  assert.equal(mainWindows().length, 1);
+} else if (scenario === "mac" || scenario === "argv") {
   assert.equal(win.url, "metahub-app://desktop/#/doc/doc_cold-123");
   win.finish();
   bridge.onOpenDoc((id: string) => received.push(id));

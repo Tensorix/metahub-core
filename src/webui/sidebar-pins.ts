@@ -2,14 +2,15 @@ import { useEffect, useState } from "preact/hooks";
 import { decodePins, togglePin, movePin, type MovePin } from "../shared/list-pins.ts";
 
 export type ListKind = "docs" | "db" | "sites";
+type PinKind = ListKind | "recentDocs";
 const prefix = "mh.sb.pins.";
 const foldPrefix = "mh.sb.pins-folded.";
 const allFoldPrefix = "mh.sb.all-folded.";
 const foldFallback = new Map<string, boolean>();
 const changed = "mh-sidebar-pins";
-const fallback = new Map<ListKind, string[]>();
+const fallback = new Map<PinKind, string[]>();
 
-function readPins(kind: ListKind): string[] {
+export function readPins(kind: PinKind): string[] {
   const memory = fallback.get(kind);
   if (memory) return memory;
   try { return decodePins(localStorage.getItem(prefix + kind)); } catch { return []; }
@@ -30,7 +31,7 @@ function foldPreference(key: string) {
   return { collapsed, toggle };
 }
 
-export function useSidebarPins(kind: ListKind) {
+export function useSidebarPins(kind: PinKind) {
   const [, refresh] = useState(0);
   useEffect(() => {
     const update = () => refresh(n => n + 1);

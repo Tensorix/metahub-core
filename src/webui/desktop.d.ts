@@ -53,6 +53,10 @@ export interface MetahubDesktop {
     hide: () => Promise<void>;
     /** Summon the window from another renderer. Optional — absent on older preload builds. */
     show?: () => Promise<void>;
+    /** Show a document in the reusable Quick Notes window. Absent on older shells. */
+    openDocument?: (id: string) => Promise<void>;
+    /** Actual reveals only, never hidden prewarming. null means an ordinary reveal. */
+    onShow?: (cb: (id: string | null) => void) => () => void;
     /** Open a db or doc route in the MAIN window: focuses it if it exists
      *  (navigation rides BroadcastChannel), else cold-creates it at this hash.
      *  The main process whitelists the hash (db/doc routes only); rejected → false.

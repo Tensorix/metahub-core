@@ -49,6 +49,7 @@ import { undoableDelete } from "./undo.ts";
 import { SkelLines } from "./skeleton.tsx";
 import { type Navigate, type View, parseHash, viewToHash } from "./view.ts";
 import { QuickNote } from "./quicknote/quicknote.tsx";
+import { OpenInQuickNote } from "./quicknote/open-button.tsx";
 import { QuickBoard } from "./quickboard/quickboard.tsx";
 import { ensureLive } from "./live.ts";
 import { ImagePreviewWindow } from "./media/image-preview-window.tsx";
@@ -244,7 +245,8 @@ function App() {
     pendingFocusTitle.current = !!opts?.focusTitle && v.kind === "doc";
     setView(v);
   };
-  useEffect(() => recordRecent(view), [view]);
+  // DocView records successful document opens in all three windows.
+  useEffect(() => { if (view.kind === "db") recordRecent(view); }, [view]);
   useEffect(() => {
     const recover = (event: Event) => navigate({ kind: "doc", id: (event as CustomEvent<{ id: string }>).detail.id });
     window.addEventListener(DOCUMENT_RECOVER, recover);
@@ -867,6 +869,7 @@ function App() {
           )}
           {(view.kind === "doc" || view.kind === "db") && (
             <>
+              {activeDoc && <OpenInQuickNote id={activeDoc.id} />}
               <button
                 class={`btn share-save share-save-${saveState}${kbdPulse ? " share-save-kbd" : ""}`}
                 {...tip(shareSaveTitle, saveState === "share" || isMobile ? undefined : "save")}
