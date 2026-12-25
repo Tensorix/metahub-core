@@ -1,34 +1,53 @@
-import type { DbDriver } from "../driver";
-import { deleteDocument } from "../documents";
-import { deleteDatabase } from "../databases";
-import { MhError } from "../errors";
+import type { DbDriver } from "../driver.ts";
+import { withChangeGroup } from "../crdt.ts";
+import { deleteDocument } from "../documents.ts";
+import { deleteDatabase } from "../databases.ts";
+import { deleteRecord } from "../records.ts";
+import { MhError } from "../errors.ts";
 
-/** Capture the exact synchronous delete transaction, including cascading writes.
- * Returning an undo receipt is atomic with deletion; no audit-page guessing. */
-export function deleteWithUndo(
-  db: DbDriver,
-  kind: "document" | "database",
-  id: string,
-) {
-  if (kind !== "document" && kind !== "database")
-    throw new MhError("invalid_input", "unknown delete kind");
-  return db.transaction(() => {
-    const before = (
-      db
-        .query("SELECT coalesce(max(seq),0) AS seq FROM crdt_changes")
-        .get() as { seq: number }
-    ).seq;
-    const ok =
-      kind === "document" ? deleteDocument(db, id) : deleteDatabase(db, id);
-    if (!ok) throw new MhError("not_found", "内容不存在，可能已被删除");
-    const receipt = db
+const deletions = { document: deleteDocument, database: deleteDatabase, record: deleteRecord };
+type Kind = keyof typeof deletions;
+
+export function deleteItem(db: DbDriver, kind: Kind, id: string) {
+  if (!Object.hasOwn(deletions, kind)) throw new MhError("invalid_input", "unknown deletion kind");
+  return withChangeGroup(db, null, (txn) => {
+    const ok = deletions[kind](db, id);
+    return { ok, txn: ok ? txn : null };
+  });
+}
+
+export function deleteWithUndo(db: DbDriver, kind: Kind, id: string) {
+  const receipt = deleteItem(db, kind, id);
+  if (!receipt.txn) throw new MhError("not_found", "内容不存在，可能已被删除");
+  return { ok: true, txn: receipt.txn };
+}
+
+export function deleteRecords(db: DbDriver, database: string, ids: string[]) {
+  if (!Array.isArray(ids) || !ids.length || !ids.every((id) => typeof id === "string" && id.length))
+    throw new MhError("invalid_input", "expected record ids");
+  return withChangeGroup(db, null, (txn) => {
+    const belongs = db.query("SELECT 1 FROM records WHERE id=? AND database_id=? AND __deleted=0");
+    for (const id of new Set(ids)) {
+      if (!belongs.get(id, database))
+        throw new MhError("not_found", "record missing from database");
+      deleteRecord(db, id);
+    }
+    return { ok: true, txn };
+  });
+}
+
+export function deleteDocumentTree(db: DbDriver, id: string) {
+  return withChangeGroup(db, null, (txn) => {
+    const tree = db
       .query(
-        "SELECT txn FROM crdt_changes WHERE seq>? AND dataset=? AND row_id=? AND col='__deleted' ORDER BY seq DESC LIMIT 1",
+        `WITH RECURSIVE tree(id) AS (
+      SELECT id FROM documents WHERE id=? AND __deleted=0 UNION
+      SELECT d.id FROM documents d JOIN tree ON d.parent_id=tree.id WHERE d.__deleted=0
+    ) SELECT id FROM tree`,
       )
-      .get(before, kind === "document" ? "documents" : "databases", id) as {
-      txn: string | null;
-    } | null;
-    if (!receipt?.txn) throw new Error("无法生成删除撤销记录");
-    return { ok: true, txn: receipt.txn };
-  })();
+      .all(id) as { id: string }[];
+    if (!tree.length) throw new MhError("not_found", "document missing");
+    for (const row of tree.reverse()) deleteDocument(db, row.id);
+    return { ok: true, txn };
+  });
 }

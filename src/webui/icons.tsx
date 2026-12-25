@@ -90,6 +90,7 @@ const PATHS: Record<string, string> = {
   cloudCheck: '<path d="M17 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 0 1 2.86 8"/><path d="m9 14 2 2 4-4"/>',
   cloudOff: '<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.3-.2"/><path d="M21.4 14.4A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 0 0 9.4 4.6"/>',
   externalLink: '<path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>',
+  smallWindow: '<rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M6 7.5l3.5 3.5M6 11h3.5V7.5"/><rect x="12.5" y="12" width="6" height="5" rx="1" fill="currentColor" stroke="none"/>',
   // 浮窗看板: a window popping out (externalLink frame) with two staggered
   // kanban cards inside; `.i-card` lets the top card lift on button hover.
   boardPop:

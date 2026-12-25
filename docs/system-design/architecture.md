@@ -56,7 +56,7 @@ CLI (src/cli)              桌面端 (apps/desktop)        浏览器 PWA(离线�
   | --- | --- | --- |
   | 主窗口 | `#/…` 路由 | 完整应用 |
   | 文档独立窗口 | 标准文档 hash + preload `documents.initialId` | 按文档 ID 复用窗口,共用 sidecar;保存与关闭协议见 [document-windows.md](./document-windows.md) |
-  | 快速笔记 | `#quick` | 小窗;笔记 = 挂在通用 `parent_id` 下的普通文档,**core 不含 quicknote 概念** |
+  | 快速笔记 | `#quick` | 小窗打开已有文档或在根目录新建普通文档。最近记录和列表置顶保存在客户端，**core 不含 quicknote 概念** |
   | 快速看板 | `#board` | 小窗;一个库的看板,看哪个库是本机选择;实时推送是它的存在意义 |
   | 文件编辑器 | `#file?path=…` | `.md`/`.txt` 的「打开方式」;直接编辑磁盘文件,**不经文档记录**;正式包走磁盘加载的独立壳(不经边车,首帧即有正文) |
   | 图片预览 | `#preview?…` | 独立原生预览窗 |

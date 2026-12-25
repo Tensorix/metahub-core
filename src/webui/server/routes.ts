@@ -17,7 +17,6 @@ import {
   updateDatabase,
   describeDatabase,
   duplicateDatabase,
-  deleteDatabase,
 } from "../../core/databases.ts";
 import {
   listProperties,
@@ -37,7 +36,6 @@ import {
   updateRecord,
   unsetRecordFields,
   moveRecord,
-  deleteRecord,
 } from "../../core/records.ts";
 import {
   listDocuments,
@@ -47,7 +45,6 @@ import {
   documentVersion,
   moveDocument,
   duplicateDocument,
-  deleteDocument,
 } from "../../core/documents.ts";
 import {
   listDocumentRevisions,
@@ -61,6 +58,7 @@ import {
   revertProperty,
   listDatabaseActivity,
 } from "../../core/history.ts";
+import { deleteItem, deleteDocumentTree, deleteRecords } from "../../core/replica/undo.ts";
 import { listAuditEntries, auditEntryDetail, revertChangeGroup } from "../../core/audit.ts";
 import { search } from "../../core/search.ts";
 import { lookupCandidates } from "../../core/resolve.ts";
@@ -163,6 +161,7 @@ const LookupHitSchema = z.object({
   label: z.string(),
   database_id: z.string().nullable(),
 });
+const ReceiptSchema = z.object({ ok: z.boolean(), txn: z.string().nullable() });
 const OkSchema = z.object({ ok: z.boolean() });
 
 const CreateDatabaseReq = z.object({ name: z.string(), icon: z.string().optional() });
@@ -252,16 +251,20 @@ const AuditEntryBase = z.object({
   changes: z.number(),
 });
 const AuditPageSchema = z.object({
+  history_floor: z.string().nullable(),
   entries: z.array(AuditEntryBase.extend({ entities: z.array(AuditEntitySchema) })),
   next: z.string().nullable().describe("Pass as `before` for the next (older) page"),
 });
 const AuditDiffSchema = z.object({
   col: z.string(),
   label: z.string(),
+  before_unknown: z.boolean().optional(),
   before: z.any().optional(),
   after: z.any().optional(),
 });
 const AuditEntryDetailSchema = AuditEntryBase.extend({
+  can_revert: z.boolean(),
+  revert_reason: z.literal("history_unavailable").nullable(),
   entities: z.array(
     AuditEntitySchema.extend({
       diffs: z.array(AuditDiffSchema),
@@ -512,6 +515,26 @@ function blobList(db: DbDriver) {
 
 export const webuiRoutes: Route[] = [
  {method:'GET',path:'/api/record-query/status',summary:'Read progressive query status',response:z.unknown(),handler:handle((req,{db})=>recordQueries(db).status(need(req,'id')))},
+  {
+    method: "POST",
+    path: "/api/records/delete",
+    summary: "Delete selected records as one operation",
+    response: ReceiptSchema,
+    handler: handle(async (req, { db }) =>
+      deleteRecords(
+        db,
+        need(req, "db"),
+        ((await req.json()) as { ids: string[] } | null)?.ids ?? [],
+      ),
+    ),
+  },
+  {
+    method: "POST",
+    path: "/api/document/delete-tree",
+    summary: "Delete document and descendants",
+    response: ReceiptSchema,
+    handler: handle((req, { db }) => deleteDocumentTree(db, need(req, "id"))),
+  },
  {method:'POST',path:'/api/reference-summaries',summary:'Batch reference titles',response:z.unknown(),handler:handle(async(req,{db})=>referenceSummaries(db,(await req.json()) as ReferenceSummaryQuery))},
   {method:'POST',path:'/api/record-query',summary:'Open a disposable record query',response:z.unknown(),handler:handle(async(req,{db})=>recordQueries(db).open(need(req,'db'),(await req.json()) as RecordQuery,()=>!req.signal.aborted))},
   {method:'POST',path:'/api/record-query/page',summary:'Read a bounded query page',response:z.unknown(),handler:handle(async(req,{db})=>{const p=(await req.json()) as { offset?: number; limit?: number; partition?: string };return recordQueries(db).page(need(req,'id'),p.offset,p.limit,p.partition);})},
@@ -568,8 +591,8 @@ export const webuiRoutes: Route[] = [
     method: "DELETE",
     path: "/api/database",
     summary: "Delete a database (and stop it being the current one). Query: ?id=<id>",
-    response: OkSchema,
-    handler: handle((req, { db }) => ({ ok: deleteDatabase(db, need(req, "id")) })),
+    response: ReceiptSchema,
+    handler: handle((req, { db }) => deleteItem(db, "database", need(req, "id"))),
   },
   {
     method: "GET",
@@ -606,13 +629,14 @@ export const webuiRoutes: Route[] = [
     path: "/api/audit",
     summary:
       "The global audit feed: every change group across the whole hub, newest first. " +
-      "Query: ?limit=<n>&before=<cursor>&actor=<tag>",
+      "Query: ?limit=<n>&before=<cursor>&actor=<tag>&device=self|others",
     response: AuditPageSchema,
     handler: handle((req, { db }) => {
       const limit = opt(req, "limit");
       return listAuditEntries(db, {
         limit: limit ? Number(limit) : undefined,
         before: opt(req, "before") || undefined,
+        device: opt(req, "device") || undefined,
         actor: opt(req, "actor") || undefined,
       });
     }),
@@ -843,8 +867,8 @@ export const webuiRoutes: Route[] = [
     method: "DELETE",
     path: "/api/record",
     summary: "Delete a record. Query: ?id=<id>",
-    response: OkSchema,
-    handler: handle((req, { db }) => ({ ok: deleteRecord(db, need(req, "id")) })),
+    response: ReceiptSchema,
+    handler: handle((req, { db }) => deleteItem(db, "record", need(req, "id"))),
   },
   {
     method: "GET",
@@ -936,9 +960,9 @@ export const webuiRoutes: Route[] = [
     summary: "List a document's revisions, newest first. Query: ?id=<id>",
     response: z.array(DocRevisionSchema),
     handler: handle(async (req, { db }) => {
-      const id = need(req,"id");
-      await hydrateLocalHistory(db,id);
-      return listDocumentRevisions(db,id);
+      const id = need(req, "id");
+      await hydrateLocalHistory(db, id);
+      return listDocumentRevisions(db, id);
     }),
   },
   {
@@ -947,9 +971,9 @@ export const webuiRoutes: Route[] = [
     summary: "A document's title/body as of a past version. Query: ?id=<id>&version=<token>",
     response: DocumentVersionStateSchema,
     handler: handle(async (req, { db }) => {
-      const id = need(req,"id");
-      await hydrateLocalHistory(db,id);
-      return documentAtVersion(db,id,need(req,"version"));
+      const id = need(req, "id");
+      await hydrateLocalHistory(db, id);
+      return documentAtVersion(db, id, need(req, "version"));
     }),
   },
   {
@@ -961,17 +985,17 @@ export const webuiRoutes: Route[] = [
     response: RevertDocResultSchema,
     handler: handle(async (req, { db }) => {
       const body = (await req.json()) as { to: string; if_match?: string };
-      const id = need(req,"id");
-      await hydrateLocalHistory(db,id);
-      return revertDocument(db,id,body.to,{ ifMatch:body.if_match });
+      const id = need(req, "id");
+      await hydrateLocalHistory(db, id);
+      return revertDocument(db, id, body.to, { ifMatch: body.if_match });
     }),
   },
   {
     method: "DELETE",
     path: "/api/document",
     summary: "Delete a document. Query: ?id=<id>",
-    response: OkSchema,
-    handler: handle((req, { db }) => ({ ok: deleteDocument(db, need(req, "id")) })),
+    response: ReceiptSchema,
+    handler: handle((req, { db }) => deleteItem(db, "document", need(req, "id"))),
   },
   {
     method: "GET",

@@ -28,9 +28,10 @@ CREATE TABLE IF NOT EXISTS crdt_changes (
   UNIQUE (dataset, row_id, col, hlc)
 );
 CREATE INDEX IF NOT EXISTS idx_changes_hlc ON crdt_changes(hlc);
+CREATE INDEX IF NOT EXISTS idx_audit_legacy_hlc ON crdt_changes(hlc) WHERE txn IS NULL;
 -- GuestIntent idempotency probes by txn prefix on every guest write. Keep the
 -- sparse legacy/null majority out of the index.
-CREATE INDEX IF NOT EXISTS idx_changes_txn ON crdt_changes(txn)
+CREATE INDEX IF NOT EXISTS idx_changes_txn ON crdt_changes(txn,hlc)
   WHERE txn IS NOT NULL;
 -- Receipt GC is age-based and runs on every intent/sync maintenance path.
 CREATE INDEX IF NOT EXISTS idx_changes_intent_receipt_hlc ON crdt_changes(hlc)

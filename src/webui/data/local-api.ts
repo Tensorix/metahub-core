@@ -19,6 +19,7 @@ export { replicaActive, isNoOrigin };
  *  editor's stale-conflict handling) behave identically on the local path. */
 const CODE_STATUS: Record<string, number> = {
   invalid_input: 400,
+  history_unavailable:410,
   not_found: 404,
   ambiguous: 400,
   stale: 409,
@@ -90,6 +91,8 @@ export const localApi = {
   updateRecord: (id: string, values: Record<string, unknown>) => rpc("updateRecord", id, values),
   moveRecord: (id: string, target: string, where: "before" | "after") =>
     rpc("moveRecord", id, target, where),
+  deleteRecords: (database:string,ids:string[])=>rpc("deleteRecords",database,ids),
+  deleteDocumentTree:(id:string)=>rpc("deleteDocumentTree",id),
   deleteRecord: (id: string) => rpc("deleteRecord", id),
   recordHistory: (id: string) => rpc("listRecordRevisions", id),
   recordAt: (id: string, version: string) => rpc("recordAtVersion", id, version),
@@ -99,7 +102,7 @@ export const localApi = {
   repairClock: () => rpc("repairClock"),
 
   // audit
-  auditList: (opts?: { limit?: number; before?: string; actor?: string }) =>
+  auditList: (opts?: import("../../core/audit").AuditQuery) =>
     rpc("listAuditEntries", opts),
   auditEntry: (txn: string) => rpc("auditEntryDetail", txn),
   auditRevert: (txn: string) => rpc("revertChangeGroup", txn),

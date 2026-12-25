@@ -172,7 +172,13 @@ export function migrateDocuments(db: DbDriver): void {
 export function migrateOplog(db: DbDriver): void {
   if (!hasColumn(db, "crdt_changes", "txn"))
     db.exec("ALTER TABLE crdt_changes ADD COLUMN txn TEXT");
-  db.exec("CREATE INDEX IF NOT EXISTS idx_changes_txn ON crdt_changes(txn) WHERE txn IS NOT NULL");
+  const keys = db.query("PRAGMA index_info(idx_changes_txn)").all() as { name: string }[];
+  if (keys.length !== 2 || keys[1]?.name !== "hlc") {
+    writeTx(db, () => {
+      db.exec("DROP INDEX IF EXISTS idx_changes_txn");
+      db.exec("CREATE INDEX idx_changes_txn ON crdt_changes(txn,hlc) WHERE txn IS NOT NULL");
+    });
+  }
   db.exec(
     "CREATE INDEX IF NOT EXISTS idx_changes_intent_receipt_hlc ON crdt_changes(hlc) WHERE dataset = 'intent_receipts'",
   );
@@ -217,8 +223,9 @@ export function migrateCrdtChangesSeq(db: DbDriver): void {
         FROM crdt_changes ORDER BY rowid;
       DROP TABLE crdt_changes;
       ALTER TABLE crdt_changes_new RENAME TO crdt_changes;
+      CREATE INDEX IF NOT EXISTS idx_audit_legacy_hlc ON crdt_changes(hlc) WHERE txn IS NULL;
       CREATE INDEX IF NOT EXISTS idx_changes_hlc ON crdt_changes(hlc);
-      CREATE INDEX IF NOT EXISTS idx_changes_txn ON crdt_changes(txn)
+      CREATE INDEX IF NOT EXISTS idx_changes_txn ON crdt_changes(txn,hlc)
         WHERE txn IS NOT NULL;
       CREATE INDEX IF NOT EXISTS idx_changes_intent_receipt_hlc ON crdt_changes(hlc)
         WHERE dataset = 'intent_receipts';
@@ -428,10 +435,12 @@ export function migrateNodes(db: DbDriver): void {
 /** Bring a freshly opened (or legacy) database to the current schema. */
 export function initSchema(db: DbDriver): void {
   if (tableExists(db, "meta") && openReadOnlyWorkspace(db)) return;
+  if (tableExists(db, "crdt_changes")) {
+    migrateOplog(db);
+    migrateCrdtChangesSeq(db);
+  }
   runSchema(db);
-  migrateOplog(db);
   migrateDatabases(db);
-  migrateCrdtChangesSeq(db);
   migrateRecords(db);
   migratePeers(db);
   migrateStoragePeerUrls(db);
@@ -442,4 +451,13 @@ export function initSchema(db: DbDriver): void {
   migrateSitesAccess(db);
   migrateSiteChannels(db);
   migrateNodes(db);
+  if (!db.query("SELECT 1 FROM meta WHERE key='audit_history_floor'").get()) {
+    // Old snapshots have no coverage marker. Sequence gaps may be the only
+    // remaining evidence of a compaction, so err on the side of read-only.
+    db.exec(`INSERT OR IGNORE INTO meta(key,value)
+      SELECT 'audit_history_floor', CASE WHEN
+        EXISTS (SELECT 1 FROM meta WHERE key='sync_v2_checkpoint') OR
+        EXISTS (SELECT 1 FROM storage_cursors WHERE node_id='__snapshot__') OR
+        COUNT(*) < MAX(seq) THEN COALESCE(MAX(hlc),'') ELSE '' END FROM crdt_changes`);
+  }
 }

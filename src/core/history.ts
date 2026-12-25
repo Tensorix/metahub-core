@@ -17,7 +17,7 @@ import { getDocHistory, setDocHistory, rememberDocState, type DocHistoryEntry } 
 
 /** Changes from the same node closer together than this are one revision: a
  *  single save emits a burst of field writes with near-identical timestamps. */
-const REVISION_GAP_MS = 1500;
+export const REVISION_GAP_MS = 1500;
 
 /** Physical wall-clock milliseconds encoded in an HLC (first 15 digits). */
 function hlcMillis(hlc: string): number {

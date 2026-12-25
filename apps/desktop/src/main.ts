@@ -236,6 +236,7 @@ const documentWindows = installDocumentWindows({
   origin: () => serverGate.whenReady().then(serverOrigin),
   preload: () => appFile("dist", "preload.js"),
   openMain: (id) => showMainWindow(`#/doc/${id}`, id),
+  openQuickNote: (id) => quickNote.show(id),
   routeLinks: routeExternalLinks,
   quitting: () => quitting,
 });
@@ -820,7 +821,8 @@ class MiniWindow {
   shortcut: string | null = null;
   settings: MiniWindowSettings;
   private ready = false; // has this window painted at least once?
-  private pendingShow = false; // reveal as soon as it paints
+  private pendingShow: { documentId: string | null } | null = null;
+  private loaded = false;
 
   constructor(readonly spec: MiniWindowSpec) {
     this.settings = { shortcut: spec.defaultShortcut, alwaysOnTop: false };
@@ -884,6 +886,8 @@ class MiniWindow {
             // activating Metahub (no jump back to the main window's desktop). The
             // main app keeps its dock icon — only this window behaves like a panel.
             type: "panel" as const,
+            // Minimizing a panel can bring the main window forward.
+            minimizable: false,
             vibrancy: "under-window" as const,
             visualEffectState: "active" as const,
             backgroundColor: "#00000000",
@@ -912,6 +916,19 @@ class MiniWindow {
 
     routeExternalLinks(win);
     this.ready = false;
+    this.loaded = false;
+    if (this.spec.ipcPrefix === "qn") {
+      // A hidden prewarm is NOT an open. A visible reload needs a fresh
+      // notification, and a request during reload belongs to the new preload.
+      win.webContents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
+        if (isMainFrame && !isSameDocument) this.loaded = false;
+      });
+      win.webContents.on("did-finish-load", () => {
+        this.loaded = true;
+        if (this.ready && this.pendingShow) this.reveal(win);
+        else if (win.isVisible()) this.notifyShown(win, null);
+      });
+    }
     // Content loads once the sidecar is healthy (tray/shortcuts now exist
     // before it is): the normal prewarm path runs post-health so this resolves
     // immediately; a failed sidecar leaves the window blank-hidden and show()
@@ -944,21 +961,33 @@ class MiniWindow {
     win.on("close", (e) => {
       if (!quitting) {
         e.preventDefault();
-        this.pendingShow = false;
-        win.hide();
+        this.hide();
       }
     });
     win.on("closed", () => {
       if (this.win === win) {
         this.win = null;
         this.ready = false;
+        this.pendingShow = null;
       }
     });
 
     return win;
   }
 
+  private notifyShown(win: BrowserWindow, documentId: string | null): void {
+    if (win.webContents.getURL() === `${APP_ORIGIN}/#quick`) {
+      win.webContents.send("qn:shown", documentId);
+    }
+  }
+
   private reveal(win: BrowserWindow): void {
+    if (!this.pendingShow) return;
+    if (this.spec.ipcPrefix === "qn") {
+      if (!this.loaded) return;
+      this.notifyShown(win, this.pendingShow.documentId);
+    }
+    this.pendingShow = null;
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();
@@ -969,13 +998,13 @@ class MiniWindow {
     if (!this.win || this.win.isDestroyed()) this.win = this.create();
   }
 
-  show(): void {
+  show(documentId: string | null = null): void {
     if (serverGate.phase === "failed") {
       notifyServerUnavailable();
       return;
     }
     if (!this.win || this.win.isDestroyed()) this.win = this.create();
-    this.pendingShow = true;
+    this.pendingShow = { documentId };
     // Pre-warmed at startup → already painted → reveal instantly. If the user is
     // fast enough to beat first paint, the ready-to-show handler reveals it then.
     if (this.ready) this.reveal(this.win);
@@ -983,14 +1012,14 @@ class MiniWindow {
 
   toggle(): void {
     if (this.win && !this.win.isDestroyed() && this.win.isVisible() && this.win.isFocused()) {
-      this.pendingShow = false;
-      this.win.hide();
+      this.hide();
     } else {
       this.show();
     }
   }
 
   hide(): void {
+    this.pendingShow = null;
     if (this.win && !this.win.isDestroyed()) this.win.hide();
   }
 

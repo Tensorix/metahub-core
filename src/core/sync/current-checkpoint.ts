@@ -1,3 +1,4 @@
+import { markSnapshotBaseline } from "../audit-coverage.ts";
 import { documentVersion } from "../documents.ts";
 import { z } from "zod";
 import type { DbDriver } from "../driver.ts";
@@ -65,6 +66,7 @@ export function installCurrentCheckpoint(db: DbDriver, input: unknown, workspace
     db.exec(`CREATE TABLE IF NOT EXISTS sync_recovery_items (id TEXT PRIMARY KEY, kind TEXT NOT NULL, target TEXT NOT NULL, local TEXT NOT NULL, remote TEXT, status TEXT NOT NULL DEFAULT 'pending', result TEXT)`);
     for (const item of checkpoint.pendingRecovery) db.query("INSERT OR IGNORE INTO sync_recovery_items(id,kind,target,local,remote,status,result) VALUES(?,?,?,?,?,?,?)").run(item.id,item.kind,item.target,item.local,item.remote,item.status,item.result);
     const ordered = [...checkpoint.changes].sort((a,b) => Number(b.col === "__deleted") - Number(a.col === "__deleted"));
+    markSnapshotBaseline(db, ordered);
     const result = ingestDetailed(db, ordered);
     db.query("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
       .run("sync_v2_checkpoint", JSON.stringify({ history: checkpoint.history, coveredSequence: checkpoint.coveredSequence, sourceCoverage: checkpoint.sourceCoverage }));

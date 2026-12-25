@@ -97,12 +97,13 @@ export function withNodeId<T>(node: string | null, fn: () => T): T {
  * and the process actor tag (if set) prefixes both as its own segment
  * ("ai/revert:xxxxxxxx") — see parseTxn() in history.ts for the grammar.
  */
-export function withChangeGroup<T>(db: DbDriver, label: string | null, fn: () => T): T {
-  if (currentTxn !== null) return fn();
+export function withChangeGroup<T>(db: DbDriver, label: string | null, fn: (txn: string) => T): T {
+  if (currentTxn !== null) return fn(currentTxn);
   currentTxn =
     (currentActor ? currentActor + "/" : "") + (label ? label + ":" : "") + randomSuffix(8);
   try {
-    return writeTx(db, fn);
+    const txn = currentTxn;
+    return writeTx(db, () => fn(txn));
   } finally {
     currentTxn = null;
   }

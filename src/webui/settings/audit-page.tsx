@@ -76,8 +76,8 @@ function EntityDiffs({ ent, created }: { ent: AuditEntryDetail["entities"][numbe
         <div key={d.col} class="hist-field">
           <span class="fname">{d.label === "block" ? t("段落") : d.label}</span>
           {!created && (
-            <span class="old" title={fmtVal(d.before)}>
-              {fmtVal(d.before)}
+            <span class="old" title={d.before_unknown ? "?" : fmtVal(d.before)}>
+              {d.before_unknown ? "?" : fmtVal(d.before)}
             </span>
           )}
           {!created && <span class="arr">→</span>}
@@ -110,16 +110,27 @@ export function AuditPage() {
     if (n?.self) return null;
     return n?.label || id.slice(0, 8);
   };
-  const selfNode = nodes.find((n) => n.self)?.node_id;
+  const request = useRef(0);
+  const filterEpoch = useRef(0);
+  const [floor, setFloor] = useState<string | null>(null);
+  const query = {
+    limit: PAGE_SIZE,
+    actor: filter === "ai" ? "ai" : undefined,
+    device: filter === "self" || filter === "others" ? filter : undefined,
+  };
 
   useEffect(() => {
     api.nodes().then(setNodes).catch(() => {});
   }, []);
 
   const load = (opts: { flashNew?: boolean } = {}) => {
+    const generation = ++request.current;
+    setLoadingMore(false);
     api
-      .auditList({ limit: PAGE_SIZE, actor: filter === "ai" ? "ai" : undefined })
+      .auditList(query)
       .then((page) => {
+        if (generation !== request.current) return;
+        setFloor(page.history_floor);
         if (opts.flashNew && headRef.current) {
           const head = headRef.current;
           const fresh = page.entries.filter((e) => e.version > head).map((e) => e.version);
@@ -134,37 +145,50 @@ export function AuditPage() {
         setNext(page.next);
       })
       .catch((e) => {
+        if (generation !== request.current) return;
         setEntries((cur) => cur ?? []);
         toast(String((e as Error).message), { tone: "error" });
       });
   };
 
   useEffect(() => {
+    setEntries(null);
+    setNext(null);
+    setDetails(new Map());
+    setExpanded(new Set());
     headRef.current = null;
     load();
     // Live: any synced change (own edits, agent CLI writes via the SSE poke,
     // peer sync) re-pulls the first page. Debounced by live.ts already.
     const onSync = () => load({ flashNew: true });
     document.addEventListener(SYNCED_EVENT, onSync);
-    return () => document.removeEventListener(SYNCED_EVENT, onSync);
+    return () => {
+      filterEpoch.current++;
+      request.current++;
+      document.removeEventListener(SYNCED_EVENT, onSync);
+    };
   }, [filter]);
 
   const [loadingMore, setLoadingMore] = useState(false);
   const loadMore = () => {
     if (!next || loadingMore) return;
+    const generation = request.current;
     setLoadingMore(true);
     api
-      .auditList({ limit: PAGE_SIZE, before: next, actor: filter === "ai" ? "ai" : undefined })
+      .auditList({ ...query, before: next })
       .then((page) => {
+        if (generation !== request.current) return;
         setEntries((cur) => [...(cur ?? []), ...page.entries]);
         setNext(page.next);
       })
-      .catch((e) => toast(String((e as Error).message)))
-      .finally(() => setLoadingMore(false));
+      .catch((e) => { if (generation === request.current) toast(String((e as Error).message)); })
+      .finally(() => {
+        if (generation === request.current) setLoadingMore(false);
+      });
   };
 
   const toggle = (e: AuditEntry) => {
-    const key = e.version;
+    const key = e.txn ?? e.version;
     const open = new Set(expanded);
     if (open.has(key)) {
       open.delete(key);
@@ -174,18 +198,22 @@ export function AuditPage() {
     open.add(key);
     setExpanded(open);
     if (e.txn && !details.has(e.txn)) {
+      const epoch = filterEpoch.current;
       api
         .auditEntry(e.txn)
-        .then((d) => setDetails((m) => new Map(m).set(e.txn!, d)))
-        .catch((err) => toast(String((err as Error).message)));
+        .then((d) => { if (epoch === filterEpoch.current) setDetails((m) => new Map(m).set(e.txn!, d)); })
+        .catch((err) => { if (epoch === filterEpoch.current) toast(String((err as Error).message)); });
     }
   };
 
   const revert = async (e: AuditEntry) => {
     if (!e.txn) return;
+    const generation = request.current;
     const ok = await confirmDialog({
       title: t("撤销这组改动"),
-      message: t("会以一次新的正向修改还原到改动前的状态，本身也会记入审计，可以再撤销。之后被其他编辑覆盖过的字段会保留，不会被回退。"),
+      message: t(
+        "会以一次新的正向修改还原到改动前的状态，本身也会记入审计，可以再撤销。之后被其他编辑覆盖过的字段会保留，不会被回退。",
+      ),
       confirmLabel: t("撤销改动"),
       danger: true,
     });
@@ -195,13 +223,16 @@ export function AuditPage() {
       const r = await api.auditRevert(e.txn);
       const kept = r.skipped_registers + r.skipped_rows;
       toast(
-        r.changed
-          ? kept
-            ? t("已恢复 {n} 项，保留了 {kept} 项更晚的编辑", { n: r.restored_registers + r.removed_rows, kept })
-            : t("已恢复 {n} 项", { n: r.restored_registers + r.removed_rows })
-          : t("无需恢复：已是改动前的状态"),
+        kept
+          ? t("已恢复 {n} 项，保留了 {kept} 项更晚的编辑", {
+              n: r.restored_registers + r.removed_rows,
+              kept,
+            })
+          : r.changed
+            ? t("已恢复 {n} 项", { n: r.restored_registers + r.removed_rows })
+            : t("无需恢复：已是改动前的状态"),
       );
-      load();
+      if (generation === request.current) load();
     } catch (err) {
       toast(String((err as Error).message));
     } finally {
@@ -209,15 +240,7 @@ export function AuditPage() {
     }
   };
 
-  const visible = useMemo(
-    () =>
-      (entries ?? []).filter((e) => {
-        if (filter === "self") return !e.actor && (!selfNode || e.node_id === selfNode);
-        if (filter === "others") return !e.actor && selfNode != null && e.node_id !== selfNode;
-        return true; // all | ai (ai narrowed server-side)
-      }),
-    [entries, filter, selfNode],
-  );
+  const visible = entries ?? [];
 
   // Time-bucketed like the doc history timeline (今天/昨天/本周/…).
   const groups = useMemo(() => {
@@ -280,11 +303,11 @@ export function AuditPage() {
           <div key={g.label} class="audit-group">
             <div class="audit-group-label">{g.label}</div>
             {g.items.map((e) => {
-              const open = expanded.has(e.version);
+              const open = expanded.has(e.txn ?? e.version);
               const detail = e.txn ? details.get(e.txn) : undefined;
               return (
                 <div
-                  key={e.version}
+                  key={e.txn ?? e.version}
                   class={"audit-item" + (flash.has(e.version) ? " flash" : "")}
                 >
                   <div class="audit-item-line" onClick={() => toggle(e)}>
@@ -316,7 +339,7 @@ export function AuditPage() {
                     {e.txn && (
                       <button
                         class="btn btn-ghost audit-revert"
-                        disabled={busy === e.txn}
+                        disabled={busy === e.txn || detail?.can_revert === false || Boolean(floor && e.version<=floor)}
                         title={t("以一次新的正向修改撤销这组改动")}
                         onClick={(ev) => {
                           ev.stopPropagation();
@@ -333,6 +356,7 @@ export function AuditPage() {
                     <div class="audit-detail">
                       {!e.txn && <div class="muted">{t("早期版本的改动，仅可查看摘要。")}</div>}
                       {e.txn && !detail && <SkelLines n={2} />}
+                      {detail?.revert_reason && <div class="muted">{t("本机缺少完整历史，无法撤销这次操作。")}</div>}
                       {detail?.entities.map((ent) => (
                         <div key={ent.dataset + ent.id} class="audit-detail-ent">
                           {detail.entities.length > 1 && (
@@ -366,7 +390,7 @@ export function AuditPage() {
           </button>
         ) : (
           entries !== null && visible.length > 0 && (
-            <div class="audit-end">{t("已显示全部 · 只保留最近 90 天，更早的改动已合并且无法撤销")}</div>
+            <div class="audit-end">{floor ? t("已显示本机记录，部分早期历史已合并。") : t("已显示本机全部操作记录。")}</div>
           )
         )}
       </div>

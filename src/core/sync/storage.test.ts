@@ -1,3 +1,4 @@
+import {auditEntryDetail,listAuditEntries} from "../audit.ts";
 import { test, expect, spyOn } from "bun:test";
 import { Database } from "bun:sqlite";
 import { runSchema } from "../db.ts";
@@ -163,6 +164,7 @@ test("a fresh node hydrates from snapshot + tail after truncation", async () => 
   updateDocument(a, doc.id, { body: "v2" });
   await syncWithStorage(a, PEER, bucket, cfg(K));
 
+  const snapTxn = listAuditEntries(a).entries[0]!.txn!;
   // Publish a snapshot and fully truncate A's segments (retainSegments:0 = the
   // legacy collapse; ⑤c retention is covered separately).
   const snap = await publishSnapshot(a, bucket, cfg(K), 0);
@@ -181,6 +183,7 @@ test("a fresh node hydrates from snapshot + tail after truncation", async () => 
   await syncWithStorage(c, PEER, bucket, cfg(K));
   expect(headState(c)).toEqual(headState(a));
   expect(getDocument(c, doc.id)!.body).toBe("v3");
+  expect(auditEntryDetail(c,snapTxn).can_revert).toBe(false);
 });
 
 test("snapshot frontier does not skip a segment uploaded while publishing", async () => {

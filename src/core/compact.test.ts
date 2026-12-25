@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runSchema } from "./db.ts";
-import { ingest, changesSince, changesAfterSeq, emit } from "./crdt.ts";
+import { ingest, changesSince, changesAfterSeq, emit, withTxnId } from "./crdt.ts";
+import { auditEntryDetail, listAuditEntries, revertChangeGroup } from "./audit.ts";
 import { parseHlc, formatHlc } from "./hlc.ts";
 import { createDocument, getDocument, updateDocument } from "./documents.ts";
 import { createDatabase } from "./databases.ts";
@@ -106,6 +107,8 @@ test("history inside the window survives; overwritten registers collapse outside
   expect(revsBefore.length).toBe(3);
   const cutoffRev = revsBefore[1]!; // the T2 revision
 
+  const priorTxn = listAuditEntries(db).entries.find(e=>e.version===cutoffRev.version)!.txn!;
+
   // Window edge right after T2: the T1 value collapses, T2 (winner at the
   // edge) and everything after stay.
   const keepFrom = parseHlc(cutoffRev.version).millis + 1;
@@ -113,6 +116,8 @@ test("history inside the window survives; overwritten registers collapse outside
   compactOplog(db, { keepDays: (now - keepFrom) / 86_400_000, now, vacuum: false });
 
   expect(getDocument(db, doc.id)!.title).toBe("T3");
+  expect(auditEntryDetail(db,priorTxn).can_revert).toBe(false);
+  expect(()=>revertChangeGroup(db,priorTxn)).toThrow(expect.objectContaining({code:"history_unavailable"}));
   // State at the window edge is still exact …
   expect(documentAtVersion(db, doc.id, cutoffRev.version).title).toBe("T2");
   // … but the pre-window T1 value is gone (its write was superseded inside the
@@ -264,4 +269,22 @@ test("attachment GC retains independent history, recovery items, drafts and pend
     db.close(); if (previous === undefined) delete process.env.METAHUB_HOME; else process.env.METAHUB_HOME = previous;
     rmSync(home,{ recursive: true, force: true });
   }
+});
+
+test("compaction retains both sides of a transaction crossing the history boundary", () => {
+  const db = makeNode("author");
+  const doc = createDocument(db, {title:"before"});
+  const write = (txn:string, col:string, value:string) => withTxnId(db,txn,()=>{
+    advanceClock(db,10);
+    return emit(db,"documents",doc.id,col,value).hlc;
+  });
+  write("crossing","title","first");
+  const middle = write("other","title","interleaved");
+  write("crossing","order_key","z");
+  const now = futureNow(db);
+  compactOplog(db,{now,keepDays:(now-parseHlc(middle).millis)/86_400_000,vacuum:false});
+  const detail = auditEntryDetail(db,"crossing");
+  expect(detail.changes).toBe(2);
+  expect(detail.revert_reason).toBe("history_unavailable");
+  db.close();
 });

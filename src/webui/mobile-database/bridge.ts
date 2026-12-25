@@ -253,6 +253,7 @@ const writeMethods = new Set([
   "updateRecord",
   "createRecord",
   "deleteRecord",
+  "deleteRecords",
   "moveRecord",
   "createProperty",
   "updateProperty",

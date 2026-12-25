@@ -5,8 +5,11 @@ English · [简体中文](./README.zh-CN.md) · [Project README](../../README.md
 The desktop app for [metahub](../../README.md): a Notion-like GUI over the core
 sync server, plus native surfaces around it:
 
-- **Quick Notes** float window (global hotkey / tray, stays above fullscreen
-  apps on any Space).
+- **Quick Notes** opens from the global hotkey, the tray, or the document
+  toolbar. On first use the hotkey and tray open the most recent document,
+  or create a blank one at the root if there is no history. Use the list
+  icon to switch or pin documents on this device. The title bar pin keeps
+  the window above other apps, including fullscreen apps on any Space.
 - **Quick Board** float window — one database's board, kept live by the
   server's change feed, so agent-driven `mh record update` moves cards on
   screen.

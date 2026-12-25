@@ -15,6 +15,7 @@ import { primeDocTitles } from "./doc-titles.ts";
 import { syncResolvedTheme, syncThemeColor } from "./theme.ts";
 import { parseHash } from "./view.ts";
 import { openDocumentWindow } from "./document-window-actions.ts";
+import { OpenInQuickNote } from "./quicknote/open-button.tsx";
 import { ensureLive } from "./live.ts";
 import { syncBrandFavicon } from "./brand.tsx";
 
@@ -127,6 +128,7 @@ export function DocumentWindow({ id }: { id: string }) {
           <Icon name={saving === "saved" ? "check" : saving === "error" || saving === "conflict" ? "alert" : "upload"} cls="ico sm" />
           <span role="status">{label}</span>
         </button>
+        {active && <OpenInQuickNote id={id} />}
         <button class="btn btn-secondary" disabled={!active} onClick={() => openShareModal({ kind: "doc", ref: id, title })}><Icon name="share" cls="ico sm" /><span>{t("分享")}</span></button>
         <button class="iconbtn" {...tip(t("在主窗口中打开"))} onClick={() => void bridge.openMain(id).catch((e) => setError(e.message))}><Icon name="externalLink" /></button>
         <button class="iconbtn" {...tip(t("更多"))} onClick={menu}><Icon name="dots" /></button>

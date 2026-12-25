@@ -40,12 +40,13 @@ const show = defineCommand({
     const d = auditEntryDetail(db, args.txn);
     print(d, () => {
       const lines = [`${d.at}  ${d.actor ?? d.node_id}  ${d.kind}  txn=${d.txn}`];
+      if (d.revert_reason) lines.push("  Undo unavailable: " + d.revert_reason);
       for (const ent of d.entities) {
         lines.push(`  ${ent.dataset} ${ent.label ?? ent.id}${ent.created ? " (created)" : ent.deleted ? " (deleted)" : ""}`);
         for (const f of ent.diffs)
-          lines.push(`    ${f.label}: ${JSON.stringify(f.before)} -> ${JSON.stringify(f.after)}`);
+          lines.push(`    ${f.label}: ${f.before_unknown ? "?" : JSON.stringify(f.before)} -> ${JSON.stringify(f.after)}`);
         for (const b of ent.block_diffs)
-          lines.push(`    block: ${JSON.stringify(b.before)} -> ${JSON.stringify(b.after)}`);
+          lines.push(`    block: ${b.before_unknown ? "?" : JSON.stringify(b.before)} -> ${JSON.stringify(b.after)}`);
       }
       return lines.join("\n");
     });
@@ -71,7 +72,7 @@ const revert = defineCommand({
         r.skipped_registers || r.skipped_rows
           ? `kept ${r.skipped_registers} register(s) / ${r.skipped_rows} row(s) with later edits`
           : null,
-        r.changed ? null : "nothing to revert (already converged)",
+        r.changed || r.skipped_rows || r.skipped_registers ? null : "nothing to revert (already converged)",
       ]
         .filter(Boolean)
         .join("\n"),
@@ -84,6 +85,7 @@ const runList = guard((args: Record<string, any>) => {
   const page = listAuditEntries(db, {
     limit: parseIntArg(args.limit, "--limit", { min: 1 }),
     actor: args.actor,
+    device: args.device,
     before: args.before,
   });
   print(page, () => {
@@ -102,6 +104,7 @@ const runList = guard((args: Record<string, any>) => {
 const LIST_ARGS = {
   limit: { type: "string", description: "Max entries (default 50)" },
   actor: { type: "string", description: "Only entries by this actor tag (e.g. ai)" },
+  device: { type: "string", description: "Filter manual activity by device (self or others)" },
   before: { type: "string", description: "Page older entries (the `next` cursor)" },
 } as const;
 

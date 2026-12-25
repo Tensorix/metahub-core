@@ -463,8 +463,7 @@ export function DatabaseView({
     guard(() =>
       undoableDelete({
         label: t("已删除 {n} 条记录", { n: ids.length }),
-        ids,
-        run: () => Promise.all(ids.map((id) => api.deleteRecord(id))),
+        run: () => api.deleteRecords(db.id,ids),
         after: () => {
           setRecords((rs) => rs.filter((r) => !ids.includes(r.id)));
           setSel(new Set());

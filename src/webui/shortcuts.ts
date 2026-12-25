@@ -68,8 +68,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "tableUndo", label: t("撤销单元格修改"), group: "table", keys: { mod: true, key: "z" } },
   { id: "tableRedo", label: t("重做"), group: "table", keys: { mod: true, shift: true, key: "z" } },
   { id: "qnNew", label: t("新建笔记"), group: "quicknote", keys: { mod: true, key: "n" }, desktopOnly: true },
-  { id: "qnPrev", label: t("上一条笔记"), group: "quicknote", keys: { mod: true, key: "[" }, desktopOnly: true },
-  { id: "qnNext", label: t("下一条笔记"), group: "quicknote", keys: { mod: true, key: "]" }, desktopOnly: true },
+  { id: "qnPrev", label: t("上一篇文档"), group: "quicknote", keys: { mod: true, key: "[" }, desktopOnly: true },
+  { id: "qnNext", label: t("下一篇文档"), group: "quicknote", keys: { mod: true, key: "]" }, desktopOnly: true },
   { id: "qnOpenMain", label: t("在主窗口中打开"), group: "quicknote", keys: { mod: true, shift: true, key: "o" }, desktopOnly: true },
   { id: "qnHide", label: t("隐藏小窗"), group: "quicknote", keys: { key: "Escape" }, desktopOnly: true },
 ];

@@ -2968,6 +2968,36 @@
   body.quicknote .pop .item .lico, body.quickboard .pop .item .lico { width:22px; height:22px; }
   body.quicknote .pop .item .lico.plain, body.quickboard .pop .item .lico.plain { width:20px; height:20px; }
   body.quicknote .pop .sep, body.quickboard .pop .sep { margin:4px 4px; }
+  /* Use the quick window's compact menu sizing. Only the list scrolls. */
+  body.quicknote .menu-layer .pop:has(> .qn-recents) {
+    display:flex; flex-direction:column; overflow:hidden;
+  }
+  body.quicknote .pop:has(> .qn-recents) > :is(.item,.sep) { flex:none; }
+  /* Fit the native scrollbar into the menu's 5px right padding so rows
+     stay aligned with the actions below, with or without overflow. */
+  .qn-recents { min-height:0; overflow-y:auto; overscroll-behavior:contain;
+    margin-right:-5px; scrollbar-gutter:stable; scrollbar-color:auto; }
+  .qn-recents::-webkit-scrollbar { width:5px; }
+  .qn-recents::-webkit-scrollbar-thumb { border-width:1px; }
+  .qn-recents .lbl { display:flex; align-items:center; justify-content:space-between; }
+  .qn-recents .qn-clear { margin:-3px -4px -3px 0; padding:3px 4px; border-radius:var(--radius-sm);
+    font-weight:500; color:var(--fg-soft); }
+  .qn-recents .qn-clear:is(:hover,:focus-visible) { background:var(--hover-2); color:var(--fg); }
+  .qn-recent-row { display:flex; align-items:center; gap:2px; border-radius:var(--radius-sm); }
+  .qn-recent-row:hover { background:var(--hover-2); }
+  .qn-recent-row:has(> .item[aria-current=true]) { background:var(--accent-soft); }
+  .qn-recent-row:has(> .item:focus-visible) { box-shadow:inset 0 0 0 1.5px var(--accent); }
+  body.quicknote .pop .qn-recent-row .item { flex:1; min-width:0; background:transparent; box-shadow:none; }
+  .qn-recent-row .item[aria-current=true] .t { font-weight:600; }
+  .qn-recent-row .qn-pin { flex:none; width:28px; height:28px; color:var(--muted); }
+  @media (hover:hover) and (pointer:fine) {
+    .qn-recent-row:not(:hover) .qn-pin:not(:focus-visible) { opacity:0; pointer-events:none; }
+  }
+  .qn-recent-row .qn-pin .ico { width:16px; height:16px; }
+  .qn-recent-row .qn-pin:is(:hover,:focus-visible) { color:var(--fg); background:var(--hover-2); }
+  .qn-recent-row .qn-pin[aria-pressed=true] { color:var(--accent); }
+  .qn-pin[aria-pressed=true] path:first-child { fill:currentColor; }
+  .qn-actions .iconbtn[aria-expanded=true] { background:var(--hover-2); color:var(--fg); }
   /* Search box inside quick-window popovers: compact glass field — translucent
      fill over the vibrancy pane instead of the app's opaque surface. */
   body.quicknote .pop .selsearch, body.quickboard .pop .selsearch { margin:1px 1px 5px; padding:5px 8px;
