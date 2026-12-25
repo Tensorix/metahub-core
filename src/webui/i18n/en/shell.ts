@@ -149,6 +149,8 @@ export const shell = {
   "置顶「{title}」": "Pin “{title}”",
   "取消置顶「{title}」": "Unpin “{title}”",
   暂无最近打开的文档: "No recent documents",
+  "清空本机的文档打开记录，保留置顶项": "Clear recent documents on this device and keep pins",
+  "无法清空最近打开的文档记录": "Could not clear recent documents",
   删除当前文档: "Delete current document",
   在主窗口中打开: "Open in main window",
   隐藏小窗: "Hide window",

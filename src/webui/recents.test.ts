@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { listRecents, recentDocumentIds, recordRecent } from "./recents.ts";
+import { clearRecentDocuments, listRecents, recentDocumentIds, recordRecent } from "./recents.ts";
 
 function mem() {
   const m = new Map<string, string>();
@@ -30,6 +30,29 @@ test("listRecents tolerates bad or missing storage", () => {
   s.setItem("mh.recent", JSON.stringify([{ kind: "nope", id: 1 }, { kind: "doc", id: "doc_ok" }]));
   expect(listRecents(s)).toEqual([{ kind: "doc", id: "doc_ok" }]);
   expect(listRecents(null)).toEqual([]);
+});
+
+test("clearing recent documents preserves database history and accepts new visits", () => {
+  const s = mem();
+  recordRecent({ kind: "db", id: "db_a" }, s);
+  recordRecent({ kind: "doc", id: "doc_b" }, s);
+  recordRecent({ kind: "db", id: "db_c" }, s);
+  recordRecent({ kind: "doc", id: "doc_d" }, s);
+  expect(clearRecentDocuments(s)).toBe(true);
+  expect(recentDocumentIds(s)).toEqual([]);
+  expect(listRecents(s)).toEqual([{ kind: "db", id: "db_c" }, { kind: "db", id: "db_a" }]);
+  recordRecent({ kind: "doc", id: "doc_b" }, s);
+  expect(recentDocumentIds(s)).toEqual(["doc_b"]);
+});
+
+test("clearing recent documents reports unavailable storage without dropping history", () => {
+  const s = mem();
+  recordRecent({ kind: "doc", id: "doc_a" }, s);
+  const unavailable = () => { throw new Error("unavailable"); };
+  expect(clearRecentDocuments(null)).toBe(false);
+  expect(clearRecentDocuments({ ...s, getItem: unavailable })).toBe(false);
+  expect(clearRecentDocuments({ ...s, setItem: unavailable })).toBe(false);
+  expect(recentDocumentIds(s)).toEqual(["doc_a"]);
 });
 
 test("the quick window preserves document history across database visits without changing palette results", () => {

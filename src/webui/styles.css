@@ -2973,7 +2973,16 @@
     display:flex; flex-direction:column; overflow:hidden;
   }
   body.quicknote .pop:has(> .qn-recents) > :is(.item,.sep) { flex:none; }
-  .qn-recents { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+  /* Fit the native scrollbar into the menu's 5px right padding so rows
+     stay aligned with the actions below, with or without overflow. */
+  .qn-recents { min-height:0; overflow-y:auto; overscroll-behavior:contain;
+    margin-right:-5px; scrollbar-gutter:stable; scrollbar-color:auto; }
+  .qn-recents::-webkit-scrollbar { width:5px; }
+  .qn-recents::-webkit-scrollbar-thumb { border-width:1px; }
+  .qn-recents .lbl { display:flex; align-items:center; justify-content:space-between; }
+  .qn-recents .qn-clear { margin:-3px -4px -3px 0; padding:3px 4px; border-radius:var(--radius-sm);
+    font-weight:500; color:var(--fg-soft); }
+  .qn-recents .qn-clear:is(:hover,:focus-visible) { background:var(--hover-2); color:var(--fg); }
   .qn-recent-row { display:flex; align-items:center; gap:2px; border-radius:var(--radius-sm); }
   .qn-recent-row:hover { background:var(--hover-2); }
   .qn-recent-row:has(> .item[aria-current=true]) { background:var(--accent-soft); }

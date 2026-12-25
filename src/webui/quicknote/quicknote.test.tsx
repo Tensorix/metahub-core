@@ -103,6 +103,29 @@ test("pins are local to this list, survive history eviction and do not override 
   expect(creates).toEqual([]);
 });
 
+test("clearing the menu keeps pins and the open editor without re-adding the current document", async () => {
+  await show("doc_a");
+  await show("doc_b");
+  const editor = host.querySelector(".doc-title");
+  expect(editor).not.toBeNull();
+  click('[aria-label="最近打开"]');
+  click('[aria-label="置顶「doc_a」"]');
+  expect(button(".qn-clear").textContent).toBe("清空");
+  click(".qn-clear");
+  expect(recentDocumentIds()).toEqual([]);
+  expect(rows()).toEqual(["doc_a"]);
+  expect(host.querySelector(".qn-clear")).toBeNull();
+  expect(host.querySelector(".doc-title")).toBe(editor);
+  expect(host.querySelector(".qn-brand")?.textContent).toBe("doc_b");
+  act(() => closeMenu());
+  click('[aria-label="最近打开"]');
+  expect(rows()).toEqual(["doc_a"]);
+  click(".qn-pin");
+  expect(rows()).toEqual([]);
+  expect(host.querySelector(".qn-recents")?.textContent).toBe("暂无最近打开的文档");
+  expect(creates).toEqual([]);
+});
+
 test("explicit requests supersede startup and shortcuts walk a stable list", async () => {
   let resolve!: (value: DocSummary[]) => void;
   const pending = new Promise<DocSummary[]>(ok => { resolve = ok; });

@@ -7,22 +7,24 @@ import type { DocumentSaveState } from "../document-save.ts";
 import { DocView } from "../editor.tsx";
 import { Icon } from "../icons.tsx";
 import { t } from "../i18n/t.ts";
-import { recentDocumentIds, RECENTS_KEY, recordRecent } from "../recents.ts";
+import { clearRecentDocuments, recentDocumentIds, RECENTS_KEY, recordRecent } from "../recents.ts";
 import { readPins, useSidebarPins } from "../sidebar-pins.ts";
 import { SkelLines } from "../skeleton.tsx";
 import { pressed, tip } from "../shortcuts.ts";
 import { undoableDelete } from "../undo.ts";
 import { parseHash, viewToHash } from "../view.ts";
-import { closeMenu, ErrorBar, UiHost, openMenu, MenuItem, MenuLabel, MenuSep } from "../ui.tsx";
+import { closeMenu, ErrorBar, UiHost, openMenu, MenuItem, MenuLabel, MenuSep, toast } from "../ui.tsx";
 
 // The menu lives in UiHost. Keep its titles live across renames and deletes
 // without fetching document bodies or storing copies of titles in history.
 type Titles = ReadonlyMap<string, string>;
 const DocumentTitles = createContext<Titles>(new Map());
 
-function switcherIds(titles: Titles, pins: string[], active: string | null) {
+function switcherIds(titles: Titles, pins: string[], keyboardAnchor?: string) {
   const ids = new Set([...pins, ...recentDocumentIds()]);
-  if (active) ids.add(active);
+  // After clearing history the editor stays open, but only keyboard traversal
+  // needs its ID as a starting point. Don't put it back into the menu.
+  if (keyboardAnchor) ids.add(keyboardAnchor);
   return [...ids].filter(id => titles.has(id));
 }
 
@@ -38,7 +40,11 @@ function RecentDocuments({ active, select }: { active: string | null; select(id:
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  const ids = switcherIds(titles, pins.ids, active);
+  const clear = () => {
+    if (clearRecentDocuments()) refresh(n => n + 1);
+    else toast(t("无法清空最近打开的文档记录"), { tone: "error" });
+  };
+  const ids = switcherIds(titles, pins.ids);
   const pinned = new Set(pins.ids);
   const firstRecent = ids.findIndex(id => !pinned.has(id));
   return (
@@ -50,7 +56,14 @@ function RecentDocuments({ active, select }: { active: string | null; select(id:
         return (
           <div key={id}>
             {i === 0 && fixed && <MenuLabel>{t("已置顶")}</MenuLabel>}
-            {i === firstRecent && <MenuLabel>{t("最近打开")}</MenuLabel>}
+            {i === firstRecent && (
+              <MenuLabel>
+                <span>{t("最近打开")}</span>
+                <button class="qn-clear" {...tip(t("清空本机的文档打开记录，保留置顶项"))} onClick={clear}>
+                  {t("清空")}
+                </button>
+              </MenuLabel>
+            )}
             <div class="qn-recent-row">
               <button class="item" aria-current={active === id} onClick={() => select(id)} title={title}>
                 <span class="lico plain"><Icon name="file" cls="ico sm" /></span>
